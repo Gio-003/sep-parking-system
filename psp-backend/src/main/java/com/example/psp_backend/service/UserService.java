@@ -1,5 +1,6 @@
 package com.example.psp_backend.service;
 
+import com.example.psp_backend.dto.UserDTO;
 import com.example.psp_backend.model.UserAccount;
 import com.example.psp_backend.repository.UserAccountRepository;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -48,6 +49,15 @@ public class UserService {
         user.setPassword(passwordEncoder.encode(newPassword));
         user.setMustChangePassword(false);
         userRepository.save(user);
+    }
+
+    public UserDTO getUser(String username) throws UsernameNotFoundException {
+        UserDTO userDTO = new UserDTO();
+        UserAccount user = userRepository.findByUsername(username);
+        userDTO.setUsername(user.getUsername());
+        userDTO.setRole(user.getRole());
+        userDTO.setMustChangePassword(user.isMustChangePassword());
+        return userDTO;
     }
 
 

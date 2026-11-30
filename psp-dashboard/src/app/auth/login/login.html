@@ -1,0 +1,62 @@
+<div class="login-container">
+
+  <!-- BACKGROUND OVERLAY -->
+  <div class="background-overlay"></div>
+
+  <!-- LEFT HERO SECTION -->
+  <div class="hero-section">
+    <div class="hero-content">
+
+      <h1 class="hero-title">
+        Welcome to<br>
+        Payment System<br>
+        Provider
+      </h1>
+
+    </div>
+  </div>
+
+  <!-- RIGHT FORM -->
+  <div class="form-section">
+
+    <form class="login-card" [formGroup]="form" (ngSubmit)="onSubmit()">
+
+      <div class="card-header">
+        <h2>Welcome Back</h2>
+        <p>Login to continue</p>
+      </div>
+
+      <!-- USERNAME -->
+      <div class="form-group">
+        <label>Username</label>
+        <input
+          type="text"
+          formControlName="username"
+          placeholder="Enter username"
+        />
+      </div>
+
+      <!-- PASSWORD -->
+      <div class="form-group">
+        <label>Password</label>
+        <input
+          type="password"
+          formControlName="password"
+          placeholder="Enter password"
+        />
+      </div>
+
+      <!-- BUTTON -->
+      <button type="submit" [disabled]="submitted || form.invalid">
+        {{ submitted ? 'Signing in...' : 'Sign In' }}
+      </button>
+
+      <!-- MESSAGE -->
+      <p *ngIf="notification" [class]="notification.msgType">
+        {{ notification.msgBody }}
+      </p>
+
+    </form>
+
+  </div>
+</div>

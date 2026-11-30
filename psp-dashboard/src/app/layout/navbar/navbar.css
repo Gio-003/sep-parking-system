@@ -1,0 +1,140 @@
+
+/* =========================================================
+   NAVBAR
+========================================================= */
+
+.navbar {
+  width: 100%;
+  height: 60px;
+
+  background-color: var(--deep-spruce);
+
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  padding: 0 40px;
+
+  box-sizing: border-box;
+
+  position: fixed;
+  top: 0;
+  left: 0;
+
+  z-index: 1000;
+
+  color: white;
+  font-family: inherit;
+  font-weight: bold;
+  font-size: 24px;
+
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.2);
+}
+
+/* =========================================================
+   NAVBAR LEFT
+========================================================= */
+
+.navbar-left {
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+
+.navbar-left:hover {
+  opacity: 0.85;
+}
+
+/* =========================================================
+   NAVBAR RIGHT
+========================================================= */
+
+.navbar-right {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+}
+
+/* =========================================================
+   LOGOUT BUTTON
+========================================================= */
+
+.logout-btn {
+  padding: 8px 18px;
+  height: 42px;
+
+  border: 1px solid rgba(255, 255, 255, 0.3);
+  border-radius: 8px;
+
+  background-color: white;
+  color: var(--deep-spruce);
+
+  font-family: inherit;
+  font-size: inherit;
+  font-weight: inherit;
+
+  cursor: pointer;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  transition:
+    background-color 0.25s ease,
+    color 0.25s ease,
+    transform 0.25s ease;
+}
+
+.logout-btn:hover {
+  background-color: var(--misted-pine);
+  color: white;
+
+  transform: translateY(-2px);
+}
+
+.logout-btn:active {
+  transform: translateY(0);
+}
+
+/* =========================================================
+   RESPONSIVE
+========================================================= */
+
+@media (max-width: 768px) {
+
+  .navbar {
+    padding: 0 20px;
+    font-size: 20px;
+  }
+
+  .navbar-right {
+    gap: 12px;
+  }
+
+  .logout-btn {
+    padding: 7px 14px;
+    height: 38px;
+  }
+
+}
+
+@media (max-width: 480px) {
+
+  .navbar {
+    padding: 0 12px;
+    font-size: 16px;
+  }
+
+  .navbar-right {
+    gap: 8px;
+  }
+
+  .logout-btn {
+    padding: 6px 10px;
+    height: 34px;
+  }
+
+}
