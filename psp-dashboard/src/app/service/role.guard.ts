@@ -18,7 +18,7 @@ export class RoleGuard implements CanActivate {
     const expectedRoles = route.data['roles'];
 
     if (!this.authService.tokenIsPresent()) {
-      this.router.navigate(['/login']);
+      this.router.navigate(['/']);
       return false;
     }
 
@@ -32,7 +32,7 @@ export class RoleGuard implements CanActivate {
     const role = this.getUserRole();
 
     if (!role) {
-      this.router.navigate(['/login']);
+      this.router.navigate(['/']);
       return false;
     }
 

@@ -47,4 +47,12 @@ export class ConfigService {
 
   change_password_url = 'http://localhost:8080/auth/change-password';
 
+  private _admin_client_url = this._api_url + '/admin/client';
+
+  get admin_client_url(): string {
+    return this._admin_client_url;
+  }
+
+  
+
 }

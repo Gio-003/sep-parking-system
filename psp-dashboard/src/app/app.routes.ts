@@ -3,10 +3,11 @@ import { Home } from './layout/home/home';
 import { Login } from './auth/login/login';
 import { ChangePassword } from './auth/change-password/change-password';
 import { Navbar } from './layout/navbar/navbar';
-import { Registration } from './auth/registration/registration';
 import { RoleGuard } from './service/role.guard';
 import { AuthGuard } from './service/auth.guard';
 import { GuestGuard } from './service/guest.guard';
+import { ClientsView } from './admin/clients-view/clients-view';
+import { AddClient } from './admin/add-client/add-client';
 
 
 export const routes: Routes = [
@@ -14,5 +15,6 @@ export const routes: Routes = [
     { path: '', component: Login, canActivate: [GuestGuard] },
     { path: 'change-password', component: ChangePassword },
     { path: 'navbar', component: Navbar },
-    { path: 'registration', component: Registration },
+    { path: 'clients-view', component: ClientsView, canActivate: [RoleGuard], data: { roles: ['SUPER_ADMIN']} },
+    { path: 'add-client', component: AddClient },
 ];

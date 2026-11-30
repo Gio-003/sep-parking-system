@@ -1,0 +1,133 @@
+
+<div class="details-container">
+
+  <div class="details-header">
+    <div>
+      <h1>Client Details</h1>
+      <p>View and manage client information.</p>
+    </div>
+
+    <button class="back-btn" (click)="goBack()">
+      Back to Clients
+    </button>
+  </div>
+
+  <div *ngIf="loading" class="loading">
+    Loading client details...
+  </div>
+
+  <div *ngIf="errorMessage" class="error-message">
+    {{ errorMessage }}
+  </div>
+
+  <div *ngIf="successMessage" class="success-message">
+    {{ successMessage }}
+  </div>
+
+  <div *ngIf="client && !loading" class="details-card">
+
+    <div class="form-grid">
+
+      <div class="form-group">
+        <label>Client ID</label>
+        <input type="text" [value]="client.id" disabled>
+      </div>
+
+      <div class="form-group">
+        <label>Merchant ID</label>
+        <input type="text" [value]="client.merchantId" disabled>
+      </div>
+
+      <div class="form-group">
+        <label>Client Name</label>
+        <input
+          type="text"
+          [(ngModel)]="client.name"
+          required>
+      </div>
+
+      <div class="form-group">
+        <label>Contact Email</label>
+        <input
+          type="email"
+          [(ngModel)]="client.contactEmail"
+          required>
+      </div>
+
+      <div class="form-group full-width">
+        <label>Success URL</label>
+        <input
+          type="url"
+          [(ngModel)]="client.successUrl"
+          required>
+      </div>
+
+      <div class="form-group full-width">
+        <label>Failed URL</label>
+        <input
+          type="url"
+          [(ngModel)]="client.failedUrl"
+          required>
+      </div>
+
+      <div class="form-group full-width">
+        <label>Error URL</label>
+        <input
+          type="url"
+          [(ngModel)]="client.errorUrl"
+          required>
+      </div>
+
+      <div class="form-group full-width">
+        <label>Created At</label>
+        <input
+          type="text"
+          [value]="client.createdAt | date:'dd.MM.yyyy. HH:mm'"
+          disabled>
+      </div>
+
+    </div>
+
+    <div class="status-section">
+
+      <div>
+        <label>Client Status</label>
+
+        <span
+          class="status-badge"
+          [class.active]="client.active"
+          [class.inactive]="!client.active">
+          {{ client.active ? 'Active' : 'Inactive' }}
+        </span>
+      </div>
+
+      <button
+        type="button"
+        class="status-btn"
+        [class.deactivate-btn]="client.active"
+        [class.activate-btn]="!client.active"
+        [disabled]="saving"
+        (click)="changeStatus()">
+
+        {{ client.active ? 'Deactivate Client' : 'Activate Client' }}
+
+      </button>
+
+    </div>
+
+    <div class="form-actions">
+
+      <button
+        class="save-btn"
+        [disabled]="saving"
+        (click)="saveChanges()">
+
+        {{ saving ? 'Saving...' : 'Save Changes' }}
+
+      </button>
+
+    </div>
+
+  </div>
+
+</div>

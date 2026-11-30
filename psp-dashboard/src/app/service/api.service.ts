@@ -57,6 +57,10 @@ export class ApiService {
     return this.request(path, body, RequestMethod.Delete);
   }
 
+  patch(path: string, body: any): Observable<any> {
+  return this.request(path, body, RequestMethod.Patch);
+  }
+
   private request(
     path: string,
     body: any,

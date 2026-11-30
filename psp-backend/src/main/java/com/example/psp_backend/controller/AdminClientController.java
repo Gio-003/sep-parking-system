@@ -31,6 +31,18 @@ public class AdminClientController {
         return clientService.findAll();
     }
 
+    @GetMapping("{merchantId}")
+    public ClientSummary findByMerchantId(@PathVariable String merchantId){
+        return clientService.findByMerchantId(merchantId);
+    }
+
+    @PutMapping("/{merchantId}")
+    public ClientSummary update(
+            @PathVariable String merchantId,
+            @Valid @RequestBody UpdateClientRequest request) {
+        return clientService.update(merchantId, request);
+    }
+
     @PatchMapping("{id}/status")
     public ClientSummary setStatus(@PathVariable Long id, @Valid @RequestBody UpdateClientStatusRequest request){
         return clientService.setActive(id, request.active());

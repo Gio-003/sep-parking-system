@@ -1,3 +1,4 @@
+
 import { Component } from '@angular/core';
 import { UserService } from '../../service/user.service';
 import { AuthService } from '../../service/auth.service';
@@ -13,11 +14,13 @@ import { CommonModule } from '@angular/common';
 })
 export class Navbar {
 
-  notifications: Notification[] = [];
-  unreadCount = 0;
-
-  showNotifications = false;
   showMenu = false;
+
+  constructor(
+    private router: Router,
+    private userService: UserService,
+    private authService: AuthService,
+  ) {}
 
   toggleMenu(): void {
     this.showMenu = !this.showMenu;
@@ -27,65 +30,28 @@ export class Navbar {
     this.showMenu = false;
   }
 
-
-  constructor(
-    private router: Router,
-    private userService: UserService,
-    private authService: AuthService,
-  ) { }
-
-  ngOnInit(): void {
-    this.userService.currentUser$
-      .subscribe(user => {
-        if (!user) return;
-        
-      });
-  }
-
-
-  goToLogin(): void {
-    this.router.navigate(['/login']);
-  }
-
-  goToSignup(): void {
-    this.router.navigate(['/signup']);
-  }
-
-  goToGroups(): void {
-    this.router.navigate(['/group/all']);
-    this.closeMenu();
-  }
-
-  goToProfile(): void {
+  userName(): string {
     const user = this.userService.currentUser;
-
-    if (!user) return;
-
-    this.router.navigate(['/profile', user.id]);
-    this.closeMenu();
+    return user?.username ?? '';
   }
 
-  userName() {
-    const user = this.userService.currentUser;
-    return user.username;
-  }
-
-  hasSignedIn() {
+  hasSignedIn(): boolean {
     return !!this.userService.currentUser;
   }
 
   goHome(): void {
-    this.router.navigate(['/']);
-  }
-
-  goToMessages(): void {
-    this.router.navigate(['/messages']);
+    this.router.navigate(['/home']);
     this.closeMenu();
   }
 
-  logout() {
-    this.router.navigate(['/']);
+  goToClients(): void {
+    this.router.navigate(['/clients-view']);
+    this.closeMenu();
+  }
+
+  logout(): void {
+    this.closeMenu();
     this.authService.logout();
-    this.closeMenu();
+    this.router.navigate(['/']);
   }
 }

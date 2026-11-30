@@ -4,6 +4,7 @@ import com.example.psp_backend.dto.ClientSummary;
 import com.example.psp_backend.dto.RegisterClientRequest;
 import com.example.psp_backend.dto.RegisterClientResponse;
 import com.example.psp_backend.common.exception.BusinessException;
+import com.example.psp_backend.dto.UpdateClientRequest;
 import com.example.psp_backend.model.Client;
 import com.example.psp_backend.model.ClientPaymentMethod;
 import com.example.psp_backend.model.PaymentMethod;
@@ -90,6 +91,48 @@ public class ClientService {
     public List<ClientSummary> findAll() {
         return clientRepository.findAll().stream().map(this::toSummary).toList();
     }
+
+    @Transactional(readOnly = true)
+    public ClientSummary findByMerchantId(String merchantId) {
+        Client client = clientRepository.findByMerchantId(merchantId);
+        return toSummary(client);
+    }
+
+
+    public ClientSummary update(
+            String merchantId,
+            UpdateClientRequest request) {
+
+        // Pronalazimo klijenta preko merchantId
+        Client client = clientRepository.findByMerchantId(merchantId);
+
+        if (client == null) {
+            throw new RuntimeException("Client not found");
+        }
+
+        // Ažuriramo podatke
+        client.setName(request.name());
+        client.setEmail(request.contactEmail());
+        client.setSuccessUrl(request.successUrl());
+        client.setFailedUrl(request.failedUrl());
+        client.setErrorUrl(request.errorUrl());
+
+        // Čuvamo izmene u bazi
+        Client updatedClient = clientRepository.save(client);
+
+        return new ClientSummary(
+                updatedClient.getId(),
+                updatedClient.getName(),
+                updatedClient.getMerchantId(),
+                updatedClient.getEmail(),
+                updatedClient.getSuccessUrl(),
+                updatedClient.getFailedUrl(),
+                updatedClient.getErrorUrl(),
+                updatedClient.isActive(),
+                updatedClient.getCreatedAt()
+        );
+    }
+
 
     @Transactional
     public ClientSummary setActive(Long clientId, boolean active) {

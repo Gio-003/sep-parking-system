@@ -1,0 +1,141 @@
+.clients-container {
+  padding: 35px;
+  color: #233F41;
+}
+
+.page-header {
+  margin-bottom: 30px;
+}
+
+.page-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  margin-bottom: 8px;
+}
+
+.page-header p {
+  color: #000000;
+  font-size: 15px;
+  margin: 0;
+}
+
+.table-container {
+  width: 100%;
+  overflow-x: auto;
+  background: white;
+  border-radius: 10px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  min-width: 1100px;
+}
+
+thead {
+  background-color: #233F41;
+  color: white;
+}
+
+th {
+  padding: 16px 14px;
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+td {
+  padding: 15px 14px;
+  border-bottom: 1px solid #e8e8e8;
+  font-size: 13px;
+  color: #53483E;
+  white-space: nowrap;
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+tbody tr:hover {
+  background-color: #f5f8f6;
+}
+
+tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.active,
+.inactive {
+  display: inline-block;
+  padding: 5px 11px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.active {
+  background-color: #e2f2e8;
+  color: #287344;
+}
+
+.inactive {
+  background-color: #fce8e8;
+  color: #b33a3a;
+}
+
+.loading,
+.empty-state {
+  padding: 35px;
+  text-align: center;
+  color: #777;
+  font-size: 15px;
+}
+
+.error-message {
+  padding: 15px;
+  color: #b33a3a;
+  background-color: #fce8e8;
+  border-radius: 8px;
+  margin-bottom: 20px;
+}
+
+.details-btn {
+  padding: 8px 14px;
+  background-color: #233F41;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.details-btn:hover {
+  background-color: #365b5d;
+}
+
+.page-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+}
+
+.add-client-btn {
+  padding: 12px 20px;
+  background: #233F41;
+  color: white;
+  border: none;
+  border-radius: 6px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: inherit;
+  transition: background 0.2s;
+}
+
+.add-client-btn:hover {
+  background: #34595b;
+}

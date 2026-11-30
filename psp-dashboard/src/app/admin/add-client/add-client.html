@@ -1,0 +1,184 @@
+<div class="add-client-container">
+
+    <button
+    type="button"
+    class="show-client-btn"
+    (click)="showClients()"
+  >
+    Show Clients
+  </button>
+
+  <!-- REGISTER CLIENT FORM -->
+  <div *ngIf="!registeredClient" class="form-card">
+
+    <div class="page-header">
+      <h1>Add New Client</h1>
+      <p>Register a new client in the payment system.</p>
+    </div>
+
+    <form (ngSubmit)="registerClient()" #clientForm="ngForm">
+
+      <div class="form-group">
+
+        <label for="name">Client Name</label>
+
+        <input
+          type="text"
+          id="name"
+          name="name"
+          [(ngModel)]="name"
+          placeholder="Enter client name"
+          maxlength="150"
+          required
+        />
+
+      </div>
+
+      <div class="form-group">
+
+        <label for="username">Username</label>
+
+        <input
+          type="text"
+          id="username"
+          name="username"
+          [(ngModel)]="username"
+          placeholder="Enter username"
+          minlength="3"
+          maxlength="100"
+          required
+        />
+
+      </div>
+
+      <div class="form-group">
+
+        <label for="contactEmail">Contact Email</label>
+
+        <input
+          type="email"
+          id="contactEmail"
+          name="contactEmail"
+          [(ngModel)]="contactEmail"
+          placeholder="Enter contact email"
+          maxlength="150"
+          required
+        />
+
+      </div>
+
+      <div *ngIf="errorMessage" class="error-message">
+        {{ errorMessage }}
+      </div>
+
+      <button
+        type="submit"
+        class="submit-btn"
+        [disabled]="loading || clientForm.invalid"
+      >
+
+        {{ loading ? 'Creating Client...' : 'Create Client' }}
+
+      </button>
+
+    </form>
+
+  </div>
+
+
+  <!-- REGISTERED CLIENT RESPONSE -->
+  <div *ngIf="registeredClient" class="success-card">
+
+    <div class="success-header">
+
+      <div class="success-icon">✓</div>
+
+      <h1>Client Successfully Created!</h1>
+
+      <p>The client has been successfully registered.</p>
+
+    </div>
+
+    <div class="response-section">
+
+      <h2>Client Information</h2>
+
+      <div class="info-row">
+        <span>Client ID</span>
+        <strong>{{ registeredClient.clientId }}</strong>
+      </div>
+
+      <div class="info-row">
+        <span>Merchant ID</span>
+        <strong>{{ registeredClient.merchantId }}</strong>
+      </div>
+
+      <div class="info-row">
+        <span>Username</span>
+        <strong>{{ registeredClient.username }}</strong>
+      </div>
+
+    </div>
+
+    <div class="credentials-section">
+
+      <h2>Generated Credentials</h2>
+
+      <p class="credentials-warning">
+        Save these credentials securely. The API key and temporary password
+        are displayed only once.
+      </p>
+
+      <div class="credential-item">
+
+        <label>API Key</label>
+
+        <div class="credential-value">
+
+          <span>{{ registeredClient.apiKey }}</span>
+
+          <button
+            type="button"
+            class="copy-btn"
+            (click)="copyToClipboard(registeredClient.apiKey)"
+          >
+            Copy
+          </button>
+
+        </div>
+
+      </div>
+
+      <div class="credential-item">
+
+        <label>Temporary Password</label>
+
+        <div class="credential-value">
+
+          <span>{{ registeredClient.temporaryPassword }}</span>
+
+          <button
+            type="button"
+            class="copy-btn"
+            (click)="copyToClipboard(registeredClient.temporaryPassword)"
+          >
+            Copy
+          </button>
+
+        </div>
+
+      </div>
+
+    </div>
+
+    <button
+      type="button"
+      class="submit-btn"
+      (click)="addAnotherClient()"
+    >
+      Add Another Client
+    </button>
+
+  </div>
+
+</div>

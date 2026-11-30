@@ -1,13 +1,46 @@
+
 <nav class="navbar">
-  <div class="navbar-left" style="cursor: pointer;" (click)="goHome()">
+  <div class="navbar-left" (click)="goHome()">
     Payment System Provider
   </div>
 
   <div class="navbar-right">
-    <div *ngIf="hasSignedIn()">Hello, {{userName()}}</div>
-
-    <button *ngIf="hasSignedIn()" class="logout-btn" (click)="logout()">
-      Log out
+    <button
+      *ngIf="hasSignedIn()"
+      class="menu-btn"
+      (click)="toggleMenu()">
+      ☰
     </button>
   </div>
 </nav>
+
+<!-- Overlay iza bočnog menija -->
+<div
+  class="menu-overlay"
+  *ngIf="showMenu"
+  (click)="closeMenu()">
+</div>
+
+<!-- Bočni meni -->
+<div class="side-menu" [class.open]="showMenu">
+
+  <!-- Informacije o korisniku -->
+  <div class="user-info">
+    Hello, {{ userName() }}
+  </div>
+
+  <!-- Klijenti -->
+  <div
+    class="side-menu-item"
+    (click)="goToClients()">
+    Klijenti
+  </div>
+
+  <!-- Logout -->
+  <div
+    class="side-menu-item logout"
+    (click)="logout()">
+    Log Out
+  </div>
+
+</div>

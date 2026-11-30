@@ -21,12 +21,7 @@ export class AuthGuard implements CanActivate {
         state: RouterStateSnapshot
     ): boolean {
 
-        console.log('AuthGuard executed!');
-        console.log('Current URL:', state.url);
-        console.log('Token exists:', this.authService.tokenIsPresent());
-        console.log('Must change password:', this.authService.mustChangePassword());
 
-        // Provera da li korisnik poseduje token
         if (!this.authService.tokenIsPresent()) {
             this.router.navigate(['/']);
             return false;

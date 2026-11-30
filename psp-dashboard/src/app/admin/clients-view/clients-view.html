@@ -1,0 +1,90 @@
+
+<div *ngIf="selectedMerchantId === null" class="clients-container">
+
+  <div class="page-header">
+    <div>
+      <h1>Clients</h1>
+      <p>Manage and view all registered clients.</p>
+    </div>
+
+    <button class="add-client-btn" (click)="openAddClient()">
+      + Add New Client
+    </button>
+  </div>
+
+
+  <div *ngIf="loading" class="loading">
+    Loading clients...
+  </div>
+
+  <div *ngIf="errorMessage" class="error-message">
+    {{ errorMessage }}
+  </div>
+
+  <div *ngIf="!loading && !errorMessage" class="table-container">
+
+    <table *ngIf="clients.length > 0; else noClients">
+
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Client Name</th>
+          <th>Merchant ID</th>
+          <th>Contact Email</th>
+          <th>Success URL</th>
+          <th>Failed URL</th>
+          <th>Error URL</th>
+          <th>Status</th>
+          <th>Created At</th>
+          <th>Details</th>
+        </tr>
+      </thead>
+
+      <tbody>
+        <tr *ngFor="let client of clients">
+
+          <td>{{ client.id }}</td>
+          <td>{{ client.name }}</td>
+          <td>{{ client.merchantId }}</td>
+          <td>{{ client.contactEmail }}</td>
+          <td>{{ client.successUrl }}</td>
+          <td>{{ client.failedUrl }}</td>
+          <td>{{ client.errorUrl }}</td>
+
+          <td>
+            <span [class.active]="client.active"
+                  [class.inactive]="!client.active">
+              {{ client.active ? 'Active' : 'Inactive' }}
+            </span>
+          </td>
+
+          <td>{{ client.createdAt | date:'dd.MM.yyyy. HH:mm' }}</td>
+
+          <td>
+            <button
+              class="details-btn"
+              (click)="openClientDetails(client.merchantId)">
+              View Details
+            </button>
+          </td>
+
+        </tr>
+
+      </tbody>
+    </table>
+
+    <ng-template #noClients>
+      <div class="empty-state">
+        No clients found.
+      </div>
+    </ng-template>
+
+  </div>
+
+</div>
+
+<app-client-details
+  *ngIf="selectedMerchantId !== null"
+  [merchantId]="selectedMerchantId!"
+  (back)="closeClientDetails()">
+</app-client-details>
