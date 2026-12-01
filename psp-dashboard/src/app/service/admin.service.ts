@@ -24,7 +24,6 @@ export interface UpdateClientRequest {
     errorUrl: string;
 }
 
-
 export interface RegisterClientRequest {
     name: string;
     contactEmail: string;
@@ -39,11 +38,19 @@ export interface RegisterClientResponse {
     temporaryPassword: string;
 }
 
+// Payment methods response
+export interface PaymentMethodView {
+    code: string;
+    name: string;
+    available: boolean;
+    subscribed: boolean;
+    active: boolean;
+}
 
 @Injectable({
     providedIn: 'root'
 })
-export class ClientService {
+export class AdminService {
 
     constructor(
         private apiService: ApiService,
@@ -57,6 +64,12 @@ export class ClientService {
     getClientByMerchantId(merchantId: string): Observable<ClientSummary> {
         return this.apiService.get(
             `${this.config.admin_client_url}/${encodeURIComponent(merchantId)}`
+        );
+    }
+
+    getClientPaymentMethods(id: number): Observable<PaymentMethodView[]> {
+        return this.apiService.get(
+            `${this.config.admin_client_url}/${id}/payment-methods`
         );
     }
 
@@ -76,7 +89,6 @@ export class ClientService {
             { active }
         );
     }
-
 
     registerClient(request: RegisterClientRequest): Observable<RegisterClientResponse> {
         return this.apiService.post(

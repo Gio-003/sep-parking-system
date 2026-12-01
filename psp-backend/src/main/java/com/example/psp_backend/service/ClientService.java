@@ -98,6 +98,15 @@ public class ClientService {
         return toSummary(client);
     }
 
+    @Transactional(readOnly = true)
+    public ClientSummary findByUsername(String username) {
+        UserAccount user = userRepository.findByUsername(username);
+        Client client = clientRepository.findById(user.getClient().getId())
+                .orElseThrow(() -> new RuntimeException("Client not found"));
+
+        return toSummary(user.getClient());
+    }
+
 
     public ClientSummary update(
             String merchantId,

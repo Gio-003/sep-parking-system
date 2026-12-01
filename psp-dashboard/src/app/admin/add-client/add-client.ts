@@ -3,10 +3,10 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
-  ClientService,
+  AdminService,
   RegisterClientRequest,
   RegisterClientResponse
-} from '../../service/client.service';
+} from '../../service/admin.service';
 
 @Component({
   selector: 'app-add-client',
@@ -25,7 +25,7 @@ export class AddClient {
 
   registeredClient: RegisterClientResponse | null = null;
 
-  constructor(private clientService: ClientService, private router: Router) { }
+  constructor(private adminService: AdminService, private router: Router) { }
 
   registerClient(): void {
 
@@ -44,7 +44,7 @@ export class AddClient {
 
     this.loading = true;
 
-    this.clientService.registerClient(request).subscribe({
+    this.adminService.registerClient(request).subscribe({
 
       next: (response: RegisterClientResponse) => {
 

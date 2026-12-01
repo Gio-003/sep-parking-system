@@ -1,8 +1,11 @@
 package com.example.psp_backend.controller;
 
+import com.example.psp_backend.dto.ClientSummary;
 import com.example.psp_backend.dto.PaymentMethodView;
+import com.example.psp_backend.dto.UpdateClientRequest;
 import com.example.psp_backend.dto.UpdatePaymentMethodStatusRequest;
 import com.example.psp_backend.service.ClientPaymentMethodService;
+import com.example.psp_backend.service.ClientService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -19,6 +22,7 @@ import java.util.List;
 public class ClientPaymentMethodController {
 
     private final ClientPaymentMethodService service;
+    private final ClientService clientService;
 
     @GetMapping
     public List<PaymentMethodView> list(Principal principal) {
@@ -36,5 +40,17 @@ public class ClientPaymentMethodController {
                                        @Valid @RequestBody UpdatePaymentMethodStatusRequest request,
                                        Principal principal) {
         return service.setActive(principal.getName(), code.toUpperCase(), request.active());
+    }
+
+    @PutMapping("/{merchantId}")
+    public ClientSummary update(
+            @PathVariable String merchantId,
+            @Valid @RequestBody UpdateClientRequest request) {
+        return clientService.update(merchantId, request);
+    }
+
+    @GetMapping("/me")
+    public ClientSummary getMyInfo(Principal principal) {
+        return clientService.findByUsername(principal.getName());
     }
 }

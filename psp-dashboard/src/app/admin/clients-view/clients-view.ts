@@ -1,7 +1,7 @@
 
 import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { ClientService, ClientSummary } from '../../service/client.service';
+import { AdminService, ClientSummary } from '../../service/admin.service';
 import { ClientDetails } from '../client-details/client-details';
 import { Router } from '@angular/router';
 
@@ -22,7 +22,7 @@ export class ClientsView implements OnInit {
   selectedMerchantId: string | null = null;
 
   constructor(
-    private clientService: ClientService,
+    private adminService: AdminService,
     private router: Router
   ) { }
 
@@ -34,7 +34,7 @@ export class ClientsView implements OnInit {
     this.loading = true;
     this.errorMessage = '';
 
-    this.clientService.getAllClients().subscribe({
+    this.adminService.getAllClients().subscribe({
       next: (clients) => {
         this.clients = clients;
         this.loading = false;

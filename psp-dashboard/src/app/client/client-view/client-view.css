@@ -1,0 +1,420 @@
+
+.details-container {
+  padding: 35px;
+  max-width: 1200px;
+  margin: 0 auto;
+  color: #233F41;
+}
+
+/* HEADER */
+
+.details-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 30px;
+  gap: 20px;
+}
+
+.details-header h1 {
+  font-size: 28px;
+  font-weight: 700;
+  margin: 0 0 8px;
+}
+
+.details-header p {
+  color: #233F41;
+  font-size: 15px;
+  margin: 0;
+}
+
+/* MAIN CARD */
+
+.details-card {
+  background: white;
+  padding: 30px;
+  border-radius: 10px;
+  box-shadow: 0 3px 12px rgba(0, 0, 0, 0.06);
+}
+
+.section-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 25px;
+  gap: 15px;
+}
+
+.section-header h2 {
+  font-size: 21px;
+  font-weight: 700;
+  color: #233F41;
+  margin: 0 0 7px;
+}
+
+.section-header p {
+  font-size: 14px;
+  color: #777;
+  margin: 0;
+}
+
+/* FORM GRID */
+
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 22px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+}
+
+.form-group.full-width {
+  grid-column: 1 / -1;
+}
+
+.form-group label,
+.status-section label {
+  font-size: 14px;
+  font-weight: 600;
+  color: #233F41;
+}
+
+.form-group input {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border: 1px solid #d6dedb;
+  border-radius: 6px;
+  font-size: 14px;
+  color: #53483E;
+  outline: none;
+  transition: 0.2s;
+}
+
+.form-group input:focus {
+  border-color: #7C9D9C;
+  box-shadow: 0 0 0 2px rgba(124, 157, 156, 0.15);
+}
+
+.form-group input:disabled {
+  background: #f3f4f2;
+  color: #777;
+  cursor: not-allowed;
+  opacity: 1;
+}
+
+/* STATUS */
+
+.status-section {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-top: 1px solid #e8e8e8;
+  border-bottom: 1px solid #e8e8e8;
+  margin-top: 30px;
+  padding: 22px 0;
+  gap: 20px;
+}
+
+.status-section > div {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+}
+
+.status-badge {
+  padding: 6px 12px;
+  border-radius: 20px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.active {
+  background: #e2f2e8;
+  color: #287344;
+}
+
+.inactive {
+  background: #fce8e8;
+  color: #b33a3a;
+}
+
+/* BUTTONS */
+
+button {
+  padding: 11px 18px;
+  border: none;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background 0.2s;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.edit-btn,
+.save-btn {
+  background: #233F41;
+  color: white;
+}
+
+.edit-btn:hover,
+.save-btn:hover {
+  background: #365b5d;
+}
+
+.cancel-btn {
+  background: #eeeeee;
+  color: #444;
+}
+
+.cancel-btn:hover {
+  background: #dedede;
+}
+
+.form-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 25px;
+}
+
+/* MESSAGES */
+
+.loading {
+  padding: 25px;
+  text-align: center;
+  color: #777;
+}
+
+.error-message,
+.success-message {
+  padding: 13px 16px;
+  border-radius: 6px;
+  margin-bottom: 20px;
+  font-size: 14px;
+}
+
+.error-message {
+  color: #b33a3a;
+  background: #fce8e8;
+}
+
+.success-message {
+  color: #287344;
+  background: #e2f2e8;
+}
+
+/* PAYMENT METHODS SECTION */
+
+.payment-methods-section {
+  border-top: 1px solid #e8e8e8;
+  margin-top: 35px;
+  padding-top: 25px;
+}
+
+.payment-methods-section .section-header {
+  margin-bottom: 22px;
+}
+
+.payment-methods-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+.payment-method-card {
+  border: 1px solid #dce5e1;
+  border-radius: 8px;
+  padding: 20px;
+  background: #fafbf9;
+  transition: box-shadow 0.2s, border-color 0.2s;
+  display: flex;
+  flex-direction: column;
+}
+
+.payment-method-card:hover {
+  border-color: #7C9D9C;
+  box-shadow: 0 3px 10px rgba(35, 63, 65, 0.07);
+}
+
+.payment-method-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.payment-method-header h3 {
+  color: #233F41;
+  font-size: 16px;
+  font-weight: 700;
+  margin: 0 0 6px;
+}
+
+.method-code {
+  font-size: 12px;
+  color: #888;
+}
+
+.method-status {
+  padding: 5px 10px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.method-active {
+  background: #e2f2e8;
+  color: #287344;
+}
+
+.method-inactive {
+  background: #fce8e8;
+  color: #b33a3a;
+}
+
+.method-not-subscribed {
+  background: #eeeeee;
+  color: #777;
+}
+
+/* PAYMENT METHOD INFORMATION */
+
+.method-info {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  border-top: 1px solid #e8e8e8;
+  padding-top: 15px;
+}
+
+.method-info-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  color: #53483E;
+}
+
+.method-info-row span:last-child {
+  font-weight: 600;
+}
+
+.method-info-row .yes {
+  color: #287344;
+}
+
+.method-info-row .no {
+  color: #b33a3a;
+}
+
+/* PAYMENT METHOD BUTTONS */
+
+.payment-method-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 20px;
+}
+
+.subscribe-btn {
+  background: #233F41;
+  color: white;
+}
+
+.subscribe-btn:hover {
+  background: #365b5d;
+}
+
+.toggle-btn {
+  min-width: 110px;
+}
+
+.deactivate-btn {
+  background: #b94a48;
+  color: white;
+}
+
+.deactivate-btn:hover {
+  background: #963936;
+}
+
+.activate-btn {
+  background: #287344;
+  color: white;
+}
+
+.activate-btn:hover {
+  background: #205c36;
+}
+
+.unavailable-btn {
+  background: #eeeeee;
+  color: #888;
+  cursor: not-allowed;
+}
+
+/* EMPTY STATE */
+
+.empty-methods {
+  text-align: center;
+  padding: 25px;
+  color: #777;
+  background: #fafbf9;
+  border: 1px dashed #d6dedb;
+  border-radius: 8px;
+}
+
+/* RESPONSIVE */
+
+@media (max-width: 700px) {
+
+  .details-container {
+    padding: 20px;
+  }
+
+  .details-card {
+    padding: 20px;
+  }
+
+  .details-header {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .form-group.full-width {
+    grid-column: auto;
+  }
+
+  .status-section {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .payment-methods-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .section-header {
+    align-items: flex-start;
+  }
+
+  .payment-method-header {
+    flex-wrap: wrap;
+  }
+}

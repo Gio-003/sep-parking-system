@@ -53,6 +53,12 @@ export class ConfigService {
     return this._admin_client_url;
   }
 
-  
+  private _client_payment_methods_url = this._api_url + '/client/payment-methods';
+
+  get client_payment_methods_url(): string {
+    return this._client_payment_methods_url;
+  }
+
+
 
 }

@@ -20,7 +20,7 @@ export class Navbar {
     private router: Router,
     private userService: UserService,
     private authService: AuthService,
-  ) {}
+  ) { }
 
   toggleMenu(): void {
     this.showMenu = !this.showMenu;
@@ -49,9 +49,18 @@ export class Navbar {
     this.closeMenu();
   }
 
+  goToDetails(): void {
+    this.router.navigate(['/client-view']);
+    this.closeMenu();
+  }
+
   logout(): void {
     this.closeMenu();
     this.authService.logout();
     this.router.navigate(['/']);
+  }
+
+  userRole(): string | null {
+    return this.authService.getRole();
   }
 }

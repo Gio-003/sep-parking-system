@@ -4,10 +4,11 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
 import {
-  ClientService,
+  AdminService,
   ClientSummary,
-  UpdateClientRequest
-} from '../../service/client.service';
+  UpdateClientRequest,
+  PaymentMethodView
+} from '../../service/admin.service';
 
 @Component({
   selector: 'app-client-details',
@@ -23,13 +24,17 @@ export class ClientDetails implements OnInit {
 
   client: ClientSummary | null = null;
 
+  paymentMethods: PaymentMethodView[] = [];
+
   loading = false;
   saving = false;
+  paymentMethodsLoading = false;
 
   errorMessage = '';
   successMessage = '';
+  paymentMethodsError = '';
 
-  constructor(private clientService: ClientService) {}
+  constructor(private adminService: AdminService) {}
 
   ngOnInit(): void {
     this.loadClient();
@@ -39,15 +44,34 @@ export class ClientDetails implements OnInit {
     this.loading = true;
     this.errorMessage = '';
 
-    this.clientService.getClientByMerchantId(this.merchantId).subscribe({
+    this.adminService.getClientByMerchantId(this.merchantId).subscribe({
       next: (client) => {
         this.client = { ...client };
         this.loading = false;
+
+        this.loadPaymentMethods(client.id);
       },
       error: (error) => {
         console.error(error);
         this.errorMessage = 'Failed to load client details.';
         this.loading = false;
+      }
+    });
+  }
+
+  loadPaymentMethods(clientId: number): void {
+    this.paymentMethodsLoading = true;
+    this.paymentMethodsError = '';
+
+    this.adminService.getClientPaymentMethods(clientId).subscribe({
+      next: (methods) => {
+        this.paymentMethods = methods;
+        this.paymentMethodsLoading = false;
+      },
+      error: (error) => {
+        console.error(error);
+        this.paymentMethodsError = 'Failed to load payment methods.';
+        this.paymentMethodsLoading = false;
       }
     });
   }
@@ -69,7 +93,7 @@ export class ClientDetails implements OnInit {
       errorUrl: this.client.errorUrl
     };
 
-    this.clientService.updateClient(
+    this.adminService.updateClient(
       this.client.merchantId,
       request
     ).subscribe({
@@ -98,7 +122,7 @@ export class ClientDetails implements OnInit {
     this.errorMessage = '';
     this.successMessage = '';
 
-    this.clientService.updateClientStatus(
+    this.adminService.updateClientStatus(
       this.client.id,
       newStatus
     ).subscribe({

@@ -119,4 +119,16 @@ export class AuthService {
 
     return user.mustChangePassword === true;
   }
+
+  getRole(): string | null {
+    const currentUser = localStorage.getItem('currentUser');
+
+    if (!currentUser) {
+      return null;
+    }
+
+    const user = JSON.parse(currentUser);
+
+    return user.role;
+  }
 }
