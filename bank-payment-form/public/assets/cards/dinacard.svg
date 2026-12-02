@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 152 94" role="img" aria-label="DinaCard">
+  <rect width="152" height="94" fill="#fff"/>
+  <text x="76" y="58" text-anchor="middle" font-family="Arial, Helvetica, sans-serif"
+        font-size="30" font-weight="700" font-style="italic">
+    <tspan fill="#003B7A">Dina</tspan><tspan fill="#E2231A">Card</tspan>
+  </text>
+</svg>
