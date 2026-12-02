@@ -8,7 +8,7 @@ Potrebna je PostgreSQL baza `bank_db` na `localhost:5432`.
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # dev: lokalni ključevi i lozinka baze, CVV-ovi u logu
-./mvnw test                                             # testovi rade nad H2, baza nije potrebna
+./mvnw test                                             # većina testova radi nad H2; vidi "Testovi"
 ```
 
 Tajne se čitaju iz `acquirer-bank/.env`, koji se ne commituje. Šablon je [.env.example](.env.example): kopiraj ga u `.env` i popuni. Ključeve generiši sa `openssl rand -base64 48`. Spring učitava `.env` preko `spring.config.import`, relativno u odnosu na radni direktorijum, pa aplikaciju pokreći iz `acquirer-bank/`. Prave env varijable imaju prednost nad `.env`. Bez `.env` i bez `dev` profila aplikacija neće startovati.
@@ -34,3 +34,95 @@ Seed se pokreće samo nad praznom bazom. Svi računi su u RSD. Brojevi kartica s
 CVV se ne čuva. Izračunava se iz PAN-a i datuma isteka pomoću ključa `BANK_CVK`, pa zavisi od ključa. U dev profilu ga seed ispisuje u log pri prvom pokretanju.
 
 **Promena ključeva:** kartice u bazi su upisane sa HMAC-om starog ključa. Ako promeniš `BANK_PAN_HMAC_KEY` ili `BANK_CVK`, isprazni tabele u `bank_db` (`TRUNCATE bank_transaction, payment_request, card, account RESTART IDENTITY CASCADE`) da bi seed ponovo upisao kartice sa novim ključevima.
+
+## API
+
+JSON polja su camelCase. Mapiranje na nazive iz specifikacije:
+
+| JSON polje | Specifikacija |
+| --- | --- |
+| `merchantId` | `MERCHANT_ID` (bankin, npr. `BANK-MRC-PARKING-01`) |
+| `amount` | `AMOUNT` |
+| `currency` | `CURRENCY` (ISO 4217) |
+| `stan` | `STAN` |
+| `pspTimestamp` | `PSP_TIMESTAMP` (ISO-8601, npr. `2026-12-02T10:00:00Z`) |
+| `paymentId` | `PAYMENT_ID` (UUID) |
+| `paymentUrl` | `PAYMENT_URL` |
+| `pan` | `PAN` |
+| `securityCode` | `SECURITY_CODE` |
+| `cardHolderName` | `CARD_HOLDER_NAME` |
+| `expiry` | `EXPIRY` (`MM/YY`) |
+| `globalTransactionId` | `GLOBAL_TRANSACTION_ID` (UUID) |
+| `acquirerTimestamp` | `ACQUIRER_TIMESTAMP` |
+
+Statusi (`status`): `PENDING`, `RESERVED` (uspeh), `DECLINED`, `ERROR`, `EXPIRED`.
+
+### 1. `POST /bank/api/payment-requests` (card-plugin → banka)
+
+```json
+{"merchantId":"BANK-MRC-PARKING-01","amount":250.00,"currency":"RSD","stan":"123456","pspTimestamp":"2026-12-02T10:00:00Z"}
+```
+
+| Odgovor | Kada |
+| --- | --- |
+| `201` `{paymentId, paymentUrl, expiresAt}` | nova forma; `expiresAt` = sada + `bank.payment.ttl` (15 min) |
+| `200` (isto telo) | ponovljen isti zahtev (isti `merchantId` + `stan` + `pspTimestamp`, isti iznos i valuta) |
+| `409` | isti ključ, a drugačiji iznos ili valuta |
+| `404` | nepoznat `merchantId` |
+| `400` | neispravna polja (iznos > 0 sa najviše 2 decimale, valuta podržana u kursnoj listi, `stan` 1–32 cifre) |
+
+### 2. `GET /bank/pay/{paymentId}` (forma)
+
+`200` `{paymentId, amount, currency, merchantName, expiresAt}`, `404` nepoznat ID. Za istekao ili iskorišćen zahtev vraća `410` sa `message` i `redirectUrl` za povratak na PSP. Istek se javlja PSP-u callback-om `EXPIRED`, jednom.
+
+### 3. `POST /bank/pay/{paymentId}` (forma → banka)
+
+```json
+{"pan":"4111111111111111","securityCode":"123","cardHolderName":"Petar Petrović","expiry":"12/29"}
+```
+
+Iznos se ne šalje, banka ga čita iz svoje baze.
+
+1. **Format** (Luhn, `MM/YY`, CVV 3 cifre, ime 2–50 slova/razmak/crtica/apostrof): ako ne prođe, vraća `400` sa `fieldErrors`, a pokušaj se **ne troši**. Odgovor nikad ne sadrži unete vrednosti.
+2. **Jedan pokušaj**: atomski `UPDATE … WHERE attemptUsed = false AND expiresAt > now`. Drugi POST, dupli klik ili istekla forma dobijaju `410`.
+3. **Obrada** (pokušaj je potrošen): kartica postoji i aktivna je, `expiry` se poklapa sa karticom, kartica nije istekla (važi do kraja meseca), CVV je ispravan, iznos se konvertuje u RSD i radi se rezervacija (`balance − reserved ≥ amountRsd`). Kupac dobija samo opštu poruku, a interni razlog ide u `bank_transaction.decline_reason`.
+4. **Odgovor**: `200` `{paymentId, status, message, redirectUrl}` za `RESERVED`, `DECLINED` i `ERROR`.
+5. **Callback** posle commit-a, asinhrono: `POST bank.psp.callback-url` sa `{merchantId, stan, pspTimestamp, paymentId, status, globalTransactionId, acquirerTimestamp}`. Ima 3 pokušaja (pauze 1 s, pa 2 s), posle kojih banka odustaje, a PSP tada pita za status.
+
+**`redirectUrl` je samo za prikaz.** Kupac može da ga izmeni, pa card-plugin i PSP veruju isključivo callback-u ili upitu za status (4).
+
+### 4. `GET /bank/api/transactions?merchantId=&stan=&pspTimestamp=` (card-plugin → banka)
+
+`200` `{paymentId, merchantId, stan, pspTimestamp, amount, currency, status, globalTransactionId, acquirerTimestamp}`, ili `404` ako zahtev ne postoji. Pravila za `status`:
+
+| Stanje u banci | `status` |
+| --- | --- |
+| postoji ishod (`bank_transaction`) | `RESERVED` / `DECLINED` / `ERROR` |
+| forma neiskorišćena, rok nije prošao | `PENDING` |
+| forma neiskorišćena, rok prošao | `EXPIRED` |
+| pokušaj iskorišćen, ishoda nema, prošlo je < `bank.payment.processing-timeout` (2 min) | `PENDING` |
+| pokušaj iskorišćen, ishoda nema, prošlo je ≥ 2 min | `ERROR` (obrada je pukla) |
+
+`pspTimestamp` se skraćuje na mikrosekunde (preciznost Postgres-a), i pri upisu i pri upitu.
+
+### Iznos u `bank_transaction`
+
+Čuvaju se `original_amount` i `original_currency` (iz zahteva PSP-a), `amount_rsd` (koliko je rezervisano) i `exchange_rate` (1 za RSD, inače iz `bank.exchange.rates.*`). Konverzija se zaokružuje na 2 decimale, HALF_UP.
+
+### Podešavanja
+
+| Svojstvo | Podrazumevano | Env |
+| --- | --- | --- |
+| `bank.payment.form-base-url` | `http://localhost:4201/pay/` | `BANK_PAYMENT_FORM_URL` |
+| `bank.payment.form-origins` (CORS za `/bank/pay/**`) | `http://localhost:4201` | `BANK_PAYMENT_FORM_ORIGINS` |
+| `bank.payment.ttl` | `15m` | |
+| `bank.payment.processing-timeout` | `2m` | |
+| `bank.psp.callback-url` | `http://localhost:8083/psp/callbacks/bank` | `BANK_PSP_CALLBACK_URL` |
+| `bank.psp.return-url` | `http://localhost:8083/psp/payments/return` | `BANK_PSP_RETURN_URL` |
+
+Putanje card-plugin-a se konačno usklađuju u koraku 4. mTLS između PSP-a i banke još nije uključen.
+
+## Testovi
+
+- **H2** (bez baze i Dockera): jedinični testovi (Luhn, `MM/YY`, kriptografija) i API testovi `PaymentRequestApiTest` i `PaymentFormApiTest` (MockMvc, pomerljiv sat, mock callback-a).
+- **PostgreSQL preko Testcontainers-a** (potreban pokrenut Docker): `AccountReservationTest` i `CardPaymentPostgresTest` (paralelni POST-ovi na istu formu, nedovoljna sredstva, paralelna plaćanja sa istog računa). **Bez Dockera se ovi testovi preskaču, ne padaju.**

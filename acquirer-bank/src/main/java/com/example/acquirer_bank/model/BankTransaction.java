@@ -42,12 +42,23 @@ public class BankTransaction {
     @JoinColumn(name = "merchant_account_id", nullable = false)
     private Account merchantAccount;
 
-    /** Iznos u valuti računa (RSD), posle eventualne konverzije. */
-    @Column(nullable = false, precision = 19, scale = 4)
-    private BigDecimal amount;
+    /** Iznos iz zahteva PSP-a, u originalnoj valuti. */
+    @Column(name = "original_amount", nullable = false, precision = 19, scale = 4)
+    private BigDecimal originalAmount;
 
-    @Column(nullable = false, length = 3)
-    private String currency;
+    @Column(name = "original_currency", nullable = false, length = 3)
+    private String originalCurrency;
+
+    /**
+     * Iznos u valuti računa (RSD) posle konverzije; ovoliko je rezervisano.
+     * Null samo kod ERROR ishoda nastalog pre nego što je kurs poznat.
+     */
+    @Column(name = "amount_rsd", precision = 19, scale = 4)
+    private BigDecimal amountRsd;
+
+    /** Kurs primenjen pri konverziji (1 za RSD); čuva se zbog kasnije provere obračuna. */
+    @Column(name = "exchange_rate", precision = 19, scale = 6)
+    private BigDecimal exchangeRate;
 
     @Enumerated(EnumType.STRING)
     @Column(nullable = false, length = 20)

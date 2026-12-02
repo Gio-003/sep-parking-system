@@ -64,6 +64,14 @@ public class PaymentRequest {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /**
+     * Trenutak kada je pokušaj iskorišćen (postavlja ga isti atomski UPDATE kao i
+     * {@code attemptUsed}). Ako posle njega dugo nema BankTransaction-a, obrada je pukla
+     * i upit za status vraća ERROR.
+     */
+    @Column(name = "used_at")
+    private Instant usedAt;
+
     @Builder.Default
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt = Instant.now();

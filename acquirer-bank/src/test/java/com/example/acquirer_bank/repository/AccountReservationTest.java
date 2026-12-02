@@ -5,8 +5,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.testcontainers.service.connection.ServiceConnection;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
@@ -17,8 +21,20 @@ import java.util.concurrent.atomic.AtomicInteger;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest
+/**
+ * Atomska rezervacija nad pravim PostgreSQL-om (Testcontainers), jer se proverava kako baza
+ * zaključava red kod konkurentnih UPDATE-a. Bez Dockera se test preskače (ne pada).
+ * <p>
+ * ddl-auto=create (bez drop-a): kontejner se gasi posle klase, a keširani kontekst se zatvara
+ * tek na kraju JVM-a, pa bi drop šeme čekao na konekciju do mrtve baze.
+ */
+@SpringBootTest(properties = "spring.jpa.hibernate.ddl-auto=create")
+@Testcontainers(disabledWithoutDocker = true)
 class AccountReservationTest {
+
+    @Container
+    @ServiceConnection
+    static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @Autowired AccountRepository accountRepository;
 
