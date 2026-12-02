@@ -233,6 +233,46 @@ class PaymentFormApiTest extends ApiTestBase {
     }
 
     @Test
+    void unsupportedCardBrandIsBadRequestAndAttemptIsKept() throws Exception {
+        UUID paymentId = createPayment("10.00", "RSD");
+
+        // Luhn prolazi, ali BIN nije Visa/Mastercard/DinaCard
+        for (String pan : new String[]{"6011111111111117", "378282246310005", "3530111333300000"}) {
+            pay(paymentId, pan, "123", "Petar Petrović", "12/29")
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.fieldErrors.length()").value(1))
+                    .andExpect(jsonPath("$.fieldErrors[0].field").value("pan"))
+                    .andExpect(jsonPath("$.fieldErrors[0].message").value("Kartica nije podržana"))
+                    .andExpect(content -> assertThat(content.getResponse().getContentAsString())
+                            .doesNotContain(pan));
+        }
+
+        PaymentRequest pr = requestOf(paymentId);
+        assertThat(pr.isAttemptUsed()).isFalse();
+        assertThat(bankTransactionRepository.findByPaymentRequestId(pr.getId())).isEmpty();
+        verifyNoInteractions(callbackClient);
+
+        paySeedCard(paymentId, PETAR, 12, 2029).andExpect(jsonPath("$.status").value("RESERVED"));
+    }
+
+    @Test
+    void supportedBrandsPassFormatValidation() throws Exception {
+        // ni jedna od ovih kartica ne postoji u banci: DECLINED (ne 400) znači da je format prošao
+        String[] pans = {
+                TestCards.withCheckDigit("400000000000123"),   // Visa
+                TestCards.withCheckDigit("510000000000123"),   // Mastercard 51
+                TestCards.withCheckDigit("272000000000123"),   // Mastercard 2720
+                TestCards.withCheckDigit("989100000000123")};  // DinaCard
+        for (String pan : pans) {
+            UUID paymentId = createPayment("10.00", "RSD");
+            pay(paymentId, pan, "123", "Petar Petrović", "12/29")
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.status").value("DECLINED"));
+            assertThat(transactionOf(paymentId).getDeclineReason()).isEqualTo("CARD_NOT_FOUND");
+        }
+    }
+
+    @Test
     void malformedExpiryCvvAndNameAreBadRequest() throws Exception {
         UUID paymentId = createPayment("10.00", "RSD");
         String cvv = cvvCalculator.compute(PETAR, 12, 2029);

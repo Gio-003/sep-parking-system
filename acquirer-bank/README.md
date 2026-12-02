@@ -83,7 +83,13 @@ Statusi (`status`): `PENDING`, `RESERVED` (uspeh), `DECLINED`, `ERROR`, `EXPIRED
 
 Iznos se ne šalje, banka ga čita iz svoje baze.
 
-1. **Format** (Luhn, `MM/YY`, CVV 3 cifre, ime 2–50 slova/razmak/crtica/apostrof): ako ne prođe, vraća `400` sa `fieldErrors`, a pokušaj se **ne troši**. Odgovor nikad ne sadrži unete vrednosti.
+1. **Format**: ako bilo šta od ovoga ne prođe, vraća `400` sa `fieldErrors`, a pokušaj se **ne troši**. Odgovor nikad ne sadrži unete vrednosti.
+   - PAN: 13–19 cifara i Luhn (greška "Broj kartice nije ispravan"), pa podržan BIN: Visa `4`, Mastercard `51–55` i `2221–2720`, DinaCard `9891`. Za ostale (Amex, Discover, JCB...) greška je "Kartica nije podržana".
+   - `expiry`: `MM/YY`
+   - CVV: 3 cifre
+   - ime: 2–50 slova, razmak, crtica, apostrof
+
+   Ista pravila proverava i forma (`bank-payment-form`).
 2. **Jedan pokušaj**: atomski `UPDATE … WHERE attemptUsed = false AND expiresAt > now`. Drugi POST, dupli klik ili istekla forma dobijaju `410`.
 3. **Obrada** (pokušaj je potrošen): kartica postoji i aktivna je, `expiry` se poklapa sa karticom, kartica nije istekla (važi do kraja meseca), CVV je ispravan, iznos se konvertuje u RSD i radi se rezervacija (`balance − reserved ≥ amountRsd`). Kupac dobija samo opštu poruku, a interni razlog ide u `bank_transaction.decline_reason`.
 4. **Odgovor**: `200` `{paymentId, status, message, redirectUrl}` za `RESERVED`, `DECLINED` i `ERROR`.
