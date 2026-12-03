@@ -23,12 +23,13 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 
 /**
- * Zajednička osnova za API testove nad H2, sa WireMock-om umesto banke. Sve klase koje je
- * nasleđuju dele isti Spring kontekst.
+ * Zajednička osnova za API testove nad H2, sa WireMock-om umesto banke i PSP Core-a. Sve klase
+ * koje je nasleđuju dele isti Spring kontekst. Javljanje Core-u ide sinhrono ({@link TestAsyncConfig}),
+ * pa je posle odgovora plugina poziv Core-u već završen.
  */
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TestClockConfig.class)
+@Import({TestClockConfig.class, TestAsyncConfig.class})
 public abstract class ApiTestBase {
 
     protected static final String TOKEN = "test-internal-token-0123456789abcdef0123";
@@ -43,12 +44,56 @@ public abstract class ApiTestBase {
     @DynamicPropertySource
     static void externalSystems(DynamicPropertyRegistry registry) {
         registry.add("card.bank.base-url", WireMockServers.BANK::baseUrl);
+        registry.add("card.core.base-url", WireMockServers.CORE::baseUrl);
     }
 
     @BeforeEach
     void resetExternalSystems() {
         WireMockServers.BANK.resetAll();
+        WireMockServers.CORE.resetAll();
         clock.reset();
+    }
+
+    protected static String coreStatusPath(UUID pspTransactionId) {
+        return "/api/internal/transactions/" + pspTransactionId + "/status";
+    }
+
+    /** Pravi plaćanje u statusu PENDING kroz pravi init (banka iz WireMock-a). */
+    protected com.example.card_plugin.model.CardPayment initPending(String amount) throws Exception {
+        UUID pspTransactionId = UUID.randomUUID();
+        stubBankCreates(201);
+        postInit(initJson(pspTransactionId, amount))
+                .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.status().isCreated());
+        WireMockServers.BANK.resetAll();
+        return repository.findByPspTransactionId(pspTransactionId).orElseThrow();
+    }
+
+    /** Banka na upit za status vraća dati status za dato plaćanje. */
+    protected void stubBankStatus(com.example.card_plugin.model.CardPayment p, String bankStatus) {
+        boolean hasOutcome = !bankStatus.equals("PENDING") && !bankStatus.equals("EXPIRED");
+        WireMockServers.BANK.stubFor(WireMock.get(urlPathEqualTo(BANK_STATUS_PATH))
+                .withQueryParam("merchantId", WireMock.equalTo(p.getAcquirerMerchantId()))
+                .withQueryParam("stan", WireMock.equalTo(p.getStan()))
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"paymentId":"%s","merchantId":"%s","stan":"%s","pspTimestamp":"%s",
+                                 "amount":%s,"currency":"%s","status":"%s","globalTransactionId":%s,
+                                 "acquirerTimestamp":%s}
+                                """.formatted(p.getPaymentId(), p.getAcquirerMerchantId(), p.getStan(),
+                                p.getPspTimestamp(), p.getAmount().toPlainString(), p.getCurrency(), bankStatus,
+                                hasOutcome ? "\"" + GTID + "\"" : "null",
+                                hasOutcome ? "\"2026-12-02T10:05:00Z\"" : "null"))));
+    }
+
+    protected static final UUID GTID = UUID.fromString("9d2e0000-0000-4000-8000-000000000001");
+
+    protected void stubCoreAccepts() {
+        stubCore(aResponse().withStatus(200));
+    }
+
+    protected void stubCore(ResponseDefinitionBuilder response) {
+        WireMockServers.CORE.stubFor(WireMock.post(WireMock.urlPathMatching("/api/internal/transactions/.+/status"))
+                .willReturn(response));
     }
 
     protected static String initJson(UUID pspTransactionId, String amount, String currency,

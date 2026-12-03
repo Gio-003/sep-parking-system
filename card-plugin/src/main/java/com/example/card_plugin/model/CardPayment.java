@@ -75,9 +75,16 @@ public class CardPayment {
     @Column(name = "acquirer_timestamp")
     private Instant acquirerTimestamp;
 
-    /** Kada je Core potvrdio (200) prijem završnog statusa; null dok se ne potvrdi. */
+    /**
+     * Kada je Core definitivno odgovorio na završni status (vidi {@link #coreNotifyResult});
+     * null dok to ne uradi, i tada reconciler šalje status ponovo.
+     */
     @Column(name = "core_notified_at")
     private Instant coreNotifiedAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "core_notify_result", length = 20)
+    private CoreNotifyResult coreNotifyResult;
 
     @Builder.Default
     @Column(name = "core_notify_attempts", nullable = false)

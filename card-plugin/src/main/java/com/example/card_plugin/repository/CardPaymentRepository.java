@@ -2,6 +2,7 @@ package com.example.card_plugin.repository;
 
 import com.example.card_plugin.model.CardPayment;
 import com.example.card_plugin.model.CardPaymentStatus;
+import com.example.card_plugin.model.CoreNotifyResult;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -58,12 +59,65 @@ public interface CardPaymentRepository extends JpaRepository<CardPayment, Long> 
             UPDATE CardPayment p
                SET p.status = com.example.card_plugin.model.CardPaymentStatus.ERROR,
                    p.coreNotifiedAt = :now,
+                   p.coreNotifyResult = com.example.card_plugin.model.CoreNotifyResult.INIT_RESPONSE,
                    p.updatedAt = :now,
                    p.version = p.version + 1
              WHERE p.id = :id
                AND p.status = com.example.card_plugin.model.CardPaymentStatus.INITIATED
             """)
     int markInitRejected(@Param("id") Long id, @Param("now") Instant now);
+
+    /**
+     * Upisuje završni status koji je potvrdila banka. Atomski je: callback, povratak kupca i
+     * reconciler mogu da stignu istovremeno, a status upisuje (i Core-u šalje) samo onaj
+     * poziv koji dobije 1. Završni status se nikad ne prepisuje.
+     * {@code paymentId} se popunjava samo ako ga red još nema (init čiji odgovor nije stigao).
+     *
+     * @return 1 ako je ovaj poziv upisao status, inače 0
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE CardPayment p
+               SET p.status = :status,
+                   p.paymentId = COALESCE(p.paymentId, :paymentId),
+                   p.globalTransactionId = :globalTransactionId,
+                   p.acquirerTimestamp = :acquirerTimestamp,
+                   p.updatedAt = :now,
+                   p.version = p.version + 1
+             WHERE p.id = :id
+               AND p.status IN (com.example.card_plugin.model.CardPaymentStatus.INITIATED,
+                                com.example.card_plugin.model.CardPaymentStatus.PENDING)
+            """)
+    int applyFinalStatus(@Param("id") Long id, @Param("status") CardPaymentStatus status,
+                         @Param("paymentId") UUID paymentId,
+                         @Param("globalTransactionId") UUID globalTransactionId,
+                         @Param("acquirerTimestamp") Instant acquirerTimestamp,
+                         @Param("now") Instant now);
+
+    /** Broji pokušaje slanja statusa Core-u (za log i nadzor). */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("UPDATE CardPayment p SET p.coreNotifyAttempts = p.coreNotifyAttempts + 1 WHERE p.id = :id")
+    int incrementCoreNotifyAttempts(@Param("id") Long id);
+
+    /**
+     * Core je definitivno odgovorio; posle ovoga se status više ne šalje.
+     *
+     * @return 1 ako je ovaj poziv zabeležio odgovor, 0 ako je već zabeležen
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE CardPayment p
+               SET p.coreNotifiedAt = :now,
+                   p.coreNotifyResult = :result,
+                   p.version = p.version + 1
+             WHERE p.id = :id
+               AND p.coreNotifiedAt IS NULL
+            """)
+    int markCoreNotified(@Param("id") Long id, @Param("result") CoreNotifyResult result,
+                         @Param("now") Instant now);
 
     /** Samo za proveru u testovima i logovima: trenutni status bez učitavanja celog reda. */
     @Query("SELECT p.status FROM CardPayment p WHERE p.pspTransactionId = :pspTransactionId")

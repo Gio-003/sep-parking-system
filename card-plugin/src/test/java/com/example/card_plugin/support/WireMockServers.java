@@ -12,6 +12,7 @@ import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options
 public final class WireMockServers {
 
     public static final WireMockServer BANK = start();
+    public static final WireMockServer CORE = start();
 
     private WireMockServers() {
     }

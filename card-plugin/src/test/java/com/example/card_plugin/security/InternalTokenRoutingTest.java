@@ -39,8 +39,9 @@ class InternalTokenRoutingTest {
 
     @Test
     void callbackIPovratakNeTraziToken() throws Exception {
+        // bez tela je 400 (validacija), ne 401: token se na callback-u ne traži
         mockMvc.perform(post("/card/callbacks/bank"))
-                .andExpect(status().isNotFound());
+                .andExpect(status().isBadRequest());
         mockMvc.perform(get("/card/return"))
                 .andExpect(status().isNotFound());
     }
