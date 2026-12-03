@@ -60,6 +60,13 @@
 			<artifactId>h2</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<!-- WireMock glumi acquirer banku i PSP Core; standalone je shaded, pa se ne sudara sa Jetty/Jackson verzijama -->
+		<dependency>
+			<groupId>org.wiremock</groupId>
+			<artifactId>wiremock-standalone</artifactId>
+			<version>3.13.1</version>
+			<scope>test</scope>
+		</dependency>
 		<!-- sekvenca za STAN i testovi konkurentnosti rade nad pravim PostgreSQL-om (potreban Docker) -->
 		<dependency>
 			<groupId>org.springframework.boot</groupId>
