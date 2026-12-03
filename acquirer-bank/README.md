@@ -123,10 +123,10 @@ Iznos se ne šalje, banka ga čita iz svoje baze.
 | `bank.payment.form-origins` (CORS za `/bank/pay/**`) | `http://localhost:4201` | `BANK_PAYMENT_FORM_ORIGINS` |
 | `bank.payment.ttl` | `15m` | |
 | `bank.payment.processing-timeout` | `2m` | |
-| `bank.psp.callback-url` | `http://localhost:8083/psp/callbacks/bank` | `BANK_PSP_CALLBACK_URL` |
-| `bank.psp.return-url` | `http://localhost:8083/psp/payments/return` | `BANK_PSP_RETURN_URL` |
+| `bank.psp.callback-url` | `http://localhost:8083/card/callbacks/bank` | `BANK_PSP_CALLBACK_URL` |
+| `bank.psp.return-url` | `http://localhost:8083/card/return` | `BANK_PSP_RETURN_URL` |
 
-Putanje card-plugin-a se konačno usklađuju u koraku 4. mTLS između PSP-a i banke još nije uključen.
+Putanje card-plugin-a su opisane u [docs/card-plugin-api.md](../docs/card-plugin-api.md). mTLS između PSP-a i banke još nije uključen.
 
 ## Testovi
 

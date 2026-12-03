@@ -114,7 +114,7 @@ class PaymentFormApiTest extends ApiTestBase {
                 .andExpect(jsonPath("$.status").value("RESERVED"))
                 .andExpect(jsonPath("$.message").value("Plaćanje je uspešno"))
                 .andExpect(jsonPath("$.redirectUrl").value(
-                        "http://localhost:8083/psp/payments/return?paymentId=" + paymentId + "&status=RESERVED"));
+                        "http://localhost:8083/card/return?paymentId=" + paymentId + "&status=RESERVED"));
 
         BankTransaction tx = transactionOf(paymentId);
         assertThat(tx.getStatus()).isEqualTo(BankTransactionStatus.RESERVED);
