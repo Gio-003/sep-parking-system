@@ -32,9 +32,11 @@ class InternalTokenRoutingTest {
 
     @Test
     void apiSaIspravnimTokenomProlaziFilter() throws Exception {
-        // kontroler još ne postoji: bitno je samo da odgovor nije 401
-        mockMvc.perform(get("/card/api/payments/123").header(InternalTokenFilter.HEADER, TOKEN))
-                .andExpect(status().isNotFound());
+        // nepoznato plaćanje: 404 od kontrolera, ne 401 od filtera
+        mockMvc.perform(get("/card/api/payments/" + java.util.UUID.randomUUID())
+                        .header(InternalTokenFilter.HEADER, TOKEN))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.message").value("Plaćanje nije pronađeno"));
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.example.card_plugin.repository;
 import com.example.card_plugin.model.CardPayment;
 import com.example.card_plugin.model.CardPaymentStatus;
 import com.example.card_plugin.model.CoreNotifyResult;
+import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -10,6 +11,7 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -122,4 +124,30 @@ public interface CardPaymentRepository extends JpaRepository<CardPayment, Long> 
     /** Samo za proveru u testovima i logovima: trenutni status bez učitavanja celog reda. */
     @Query("SELECT p.status FROM CardPayment p WHERE p.pspTransactionId = :pspTransactionId")
     Optional<CardPaymentStatus> findStatus(@Param("pspTransactionId") UUID pspTransactionId);
+
+    /**
+     * Reconciler: plaćanja bez ishoda kojima je forma istekla pre {@code pendingBefore}, i init-i
+     * bez odgovora banke napravljeni pre {@code initiatedBefore}. Najstariji prvi.
+     */
+    @Query("""
+            SELECT p FROM CardPayment p
+             WHERE (p.status = com.example.card_plugin.model.CardPaymentStatus.PENDING
+                    AND p.expiresAt < :pendingBefore)
+                OR (p.status = com.example.card_plugin.model.CardPaymentStatus.INITIATED
+                    AND p.createdAt < :initiatedBefore)
+             ORDER BY p.id
+            """)
+    List<CardPayment> findStale(@Param("pendingBefore") Instant pendingBefore,
+                                @Param("initiatedBefore") Instant initiatedBefore, Pageable page);
+
+    /** Reconciler: završni statusi koje Core nije potvrdio, a nisu menjani posle {@code before}. */
+    @Query("""
+            SELECT p FROM CardPayment p
+             WHERE p.status NOT IN (com.example.card_plugin.model.CardPaymentStatus.INITIATED,
+                                    com.example.card_plugin.model.CardPaymentStatus.PENDING)
+               AND p.coreNotifiedAt IS NULL
+               AND p.updatedAt < :before
+             ORDER BY p.id
+            """)
+    List<CardPayment> findUndelivered(@Param("before") Instant before, Pageable page);
 }

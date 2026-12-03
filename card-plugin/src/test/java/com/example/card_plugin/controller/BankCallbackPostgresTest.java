@@ -132,4 +132,72 @@ class BankCallbackPostgresTest {
         WireMockServers.CORE.verify(1, postRequestedFor(
                 urlPathEqualTo("/api/internal/transactions/" + p.getPspTransactionId() + "/status")));
     }
+
+    /**
+     * Callback i povratak kupca stižu istovremeno. Status se upiše jednom; Core ga može dobiti
+     * više puta (povratak šalje jedan pokušaj ako pozadinsko javljanje još traje), ali uvek isti.
+     */
+    @Test
+    void callbackIPovratakKupcaIstovremeno() throws Exception {
+        Instant ts = Instant.now().truncatedTo(ChronoUnit.MICROS);
+        UUID paymentId = UUID.randomUUID();
+        CardPayment p = repository.save(TestPayments.payment(stanGenerator.next(), ts)
+                .paymentId(paymentId).paymentUrl("http://localhost:4201/pay/" + paymentId)
+                .expiresAt(ts.plusSeconds(900)).status(CardPaymentStatus.PENDING).build());
+        WireMockServers.BANK.stubFor(get(urlPathEqualTo("/bank/api/transactions")).willReturn(aResponse()
+                .withStatus(200).withHeader("Content-Type", "application/json").withFixedDelay(50)
+                .withBody("""
+                        {"paymentId":"%s","merchantId":"%s","stan":"%s","pspTimestamp":"%s","amount":250.00,
+                         "currency":"RSD","status":"DECLINED","globalTransactionId":"%s",
+                         "acquirerTimestamp":"2026-12-02T10:05:00Z"}
+                        """.formatted(paymentId, p.getAcquirerMerchantId(), p.getStan(), ts, UUID.randomUUID()))));
+        WireMockServers.CORE.stubFor(post(urlPathMatching("/api/internal/transactions/.+/status"))
+                .willReturn(aResponse().withStatus(200)));
+
+        String callbackBody = """
+                {"merchantId":"%s","stan":"%s","pspTimestamp":"%s","paymentId":"%s","status":"DECLINED"}
+                """.formatted(p.getAcquirerMerchantId(), p.getStan(), ts, paymentId);
+        HttpClient noRedirect = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NEVER).build();
+        CountDownLatch start = new CountDownLatch(1);
+        ExecutorService pool = Executors.newFixedThreadPool(8);
+        List<Future<Integer>> futures = new ArrayList<>();
+        try {
+            for (int i = 0; i < 4; i++) {
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return http.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port + "/card/callbacks/bank"))
+                                    .header("Content-Type", "application/json")
+                                    .POST(HttpRequest.BodyPublishers.ofString(callbackBody)).build(),
+                            HttpResponse.BodyHandlers.discarding()).statusCode();
+                }));
+                futures.add(pool.submit(() -> {
+                    start.await();
+                    return noRedirect.send(HttpRequest.newBuilder(URI.create("http://localhost:" + port
+                                    + "/card/return?paymentId=" + paymentId + "&status=RESERVED")).GET().build(),
+                            HttpResponse.BodyHandlers.discarding()).statusCode();
+                }));
+            }
+            start.countDown();
+            for (Future<Integer> f : futures) {
+                assertThat(f.get()).isIn(200, 302);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        long deadline = System.currentTimeMillis() + 5_000;
+        while (repository.findById(p.getId()).orElseThrow().getCoreNotifiedAt() == null
+                && System.currentTimeMillis() < deadline) {
+            Thread.sleep(50);
+        }
+        Thread.sleep(300);
+
+        CardPayment stored = repository.findById(p.getId()).orElseThrow();
+        assertThat(stored.getStatus()).isEqualTo(CardPaymentStatus.FAILED);
+        assertThat(stored.getCoreNotifiedAt()).isNotNull();
+        var coreCalls = WireMockServers.CORE.findAll(postRequestedFor(
+                urlPathEqualTo("/api/internal/transactions/" + p.getPspTransactionId() + "/status")));
+        assertThat(coreCalls).isNotEmpty()
+                .allSatisfy(r -> assertThat(r.getBodyAsString()).contains("\"status\":\"FAILED\""));
+    }
 }
