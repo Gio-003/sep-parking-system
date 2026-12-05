@@ -41,8 +41,8 @@ import java.util.Date;
  * Raspored je isti kao kod {@code scripts/mtls/generate-certs.sh}: interni CA sa nameConstraints
  * (localhost, acquirer-bank, card-plugin, 127.0.0.1) i sertifikati banke i plugina. Pored njih:
  * <ul>
- *     <li>{@link #EVIL}: CN=card-plugin, potpisan našim CA-om, ali za ime van ograničenja</li>
- *     <li>{@link #FOREIGN}: CN=card-plugin i SAN localhost, ali od drugog CA-a</li>
+ *     <li>{@link Pki#evil()}: CN=card-plugin, potpisan našim CA-om, ali za ime van ograničenja</li>
+ *     <li>{@link Pki#foreign()}: CN=card-plugin i SAN localhost, ali od drugog CA-a</li>
  * </ul>
  * Fajlovi (PKCS12) su u privremenom direktorijumu, jer Spring SSL bundle i WireMock čitaju fajl.
  */
