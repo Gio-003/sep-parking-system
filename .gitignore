@@ -5,3 +5,7 @@ CLAUDE.md
 .env
 .env.*
 !.env.example
+
+# Sertifikati i ključevi za mTLS (scripts/mtls/generate-certs.sh); nikad se ne commituju
+certs/
+*.p12
