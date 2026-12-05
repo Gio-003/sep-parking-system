@@ -43,7 +43,7 @@ class PluginUrlSynchronizerTest {
     @Test
     void kodMetodeJeNezavisanOdVelicineSlova() {
         PspPluginProperties props = new PspPluginProperties(
-                Map.of("card", new PspPluginProperties.Plugin("https://localhost:8083/card")));
+                Map.of("card", new PspPluginProperties.Plugin("https://localhost:8083/card", null)));
 
         assertThat(props.plugins()).containsOnlyKeys("CARD");
     }
@@ -51,11 +51,11 @@ class PluginUrlSynchronizerTest {
     @Test
     void neispravanUrlSeOdbija() {
         assertThatThrownBy(() -> new PspPluginProperties(
-                Map.of("card", new PspPluginProperties.Plugin("localhost:8083/card"))))
+                Map.of("card", new PspPluginProperties.Plugin("localhost:8083/card", null))))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("psp.plugins.card.url");
         assertThatThrownBy(() -> new PspPluginProperties(
-                Map.of("card", new PspPluginProperties.Plugin(null))))
+                Map.of("card", new PspPluginProperties.Plugin(null, null))))
                 .isInstanceOf(IllegalStateException.class);
     }
 }

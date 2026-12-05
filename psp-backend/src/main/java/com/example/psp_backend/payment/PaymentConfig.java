@@ -1,8 +1,13 @@
 package com.example.psp_backend.payment;
 
 import com.example.psp_backend.payment.plugin.PspPluginProperties;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+
+import java.time.Clock;
+import java.time.Duration;
 
 /**
  * Konfiguracija PSP transakcija. Sve vezano za plaćanje je u paketu {@code payment};
@@ -11,4 +16,11 @@ import org.springframework.context.annotation.Configuration;
 @Configuration
 @EnableConfigurationProperties(PspPluginProperties.class)
 public class PaymentConfig {
+
+    /** UTC sat koji kuca u mikrosekundama, kao preciznost Postgres-a (testovi ga zamenjuju) */
+    @Bean
+    @ConditionalOnMissingBean
+    Clock clock() {
+        return Clock.tick(Clock.systemUTC(), Duration.ofNanos(1_000));
+    }
 }
