@@ -11,9 +11,11 @@ npm test                                          # Karma/Jasmine
 npx ng test --watch=false --browsers=ChromeHeadless
 ```
 
-Potreban je pokrenut `acquirer-bank` na `http://localhost:8082` (adresa je u `src/environments/environment.ts`). CORS u banci dozvoljava origin `http://localhost:4201`.
+Potreban je pokrenut `acquirer-bank` na `https://localhost:8082` (adresa je u `src/environments/environment.ts`). CORS u banci dozvoljava origin `http://localhost:4201`.
 
-**Ručni test:** napravi zahtev (`POST /bank/api/payment-requests`, vidi `acquirer-bank/README.md`) i otvori `paymentUrl` iz odgovora.
+Sertifikat banke potpisuje interni CA, pa browser mora da mu veruje. Inače zahtevi ka 8082 tiho padaju i forma prikazuje grešku. CA se dodaje u trust store (i kasnije uklanja) kako je opisano u [acquirer-bank/README.md](../acquirer-bank/README.md#ca-u-windows-trust-store-u-za-formu-u-browseru). Posle dodavanja restartuj browser.
+
+**Ručni test:** napravi zahtev za plaćanje i otvori `paymentUrl` iz odgovora. Najlakše je preko card-plugin-a (`POST /card/api/payments`, vidi [card-plugin/README.md](../card-plugin/README.md#ručna-provera-sa-bankom)), jer `/bank/api/**` traži klijentski sertifikat (mTLS port 9082).
 
 ## Ponašanje
 

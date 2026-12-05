@@ -12,7 +12,7 @@ import { Redirector } from './redirector';
 registerLocaleData(localeSrLatn);
 
 const PAYMENT_ID = '6c834344-ae26-4a0a-9379-472f50672cf8';
-const PAY_URL = `http://localhost:8082/bank/pay/${PAYMENT_ID}`;
+const PAY_URL = `https://localhost:8082/bank/pay/${PAYMENT_ID}`;
 const RETURN_URL = `http://localhost:8083/card/return?paymentId=${PAYMENT_ID}`;
 const PAN = '4111111111111111';
 const CVV = '123';
