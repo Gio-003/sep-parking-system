@@ -24,7 +24,7 @@ Ovo je predlog studenta 2. Tačke koje student 1 treba da potvrdi su na kraju, u
 | --- | --- | --- |
 | `POST /card/api/payments` | PSP Core | (a) init plaćanja |
 | `GET /card/api/payments/{pspTransactionId}` | PSP Core | status kod plugina (kad Core ne dobije (b)) |
-| `POST /card/callbacks/bank` | acquirer-bank | callback banke (`bank.psp.callback-url`) |
+| `POST /card/callbacks/bank` | acquirer-bank | callback banke (`bank.psp.callback-url`); samo na mTLS portu 9083 |
 | `GET /card/return` | browser kupca | (c) povratak posle forme banke (`bank.psp.return-url`) |
 | `POST {coreUrl}/api/internal/transactions/{pspTransactionId}/status` | card-plugin | (b) javljanje statusa Core-u |
 | `GET {coreUrl}/api/v1/transactions/{pspTransactionId}/return` | browser kupca | (c) Core preusmerava kupca na URL prodavca |
@@ -35,7 +35,14 @@ Ovo je predlog studenta 2. Tačke koje student 1 treba da potvrdi su na kraju, u
 
 **KO:** interni token se ukida. I veza plugin ↔ Core prelazi na **mTLS**, sa istim internim CA koji se koristi za plugin ↔ banka.
 
-Plugin ↔ banka: mTLS (u planu; do tada bez autentifikacije, samo lokalno). `POST /card/callbacks/bank` u KO proverava sertifikat banke (nginx `ssl_verify_client`).
+Plugin ↔ banka: **mTLS** (interni CA iz `scripts/mtls/generate-certs.sh`). TLS traži klijentski sertifikat po portu, a ne po putanji, pa obe strane imaju poseban port sa `client-auth=need`:
+
+| Port | Putanje | Klijent | Dozvoljen CN |
+| --- | --- | --- | --- |
+| banka 9082 | `/bank/api/**` | card-plugin | `card-plugin` |
+| plugin 9083 | `/card/callbacks/**` | acquirer-bank | `acquirer-bank` |
+
+Plugin 8083 (Core i browser) i banka 8082 (forma, HTTPS bez klijentskog sertifikata) ne traže klijentski sertifikat. Putanja na pogrešnom portu dobija 404. Na mTLS portu se pored lanca proveravaju i CN i `nameConstraints` CA-a, jer ih JDK za root CA sam ne primenjuje. Callback je i sa mTLS-om samo okidač: status se uvek potvrđuje upitom banci. Detalji su u [acquirer-bank/README.md](../acquirer-bank/README.md#tls-i-mtls) i [card-plugin/README.md](../card-plugin/README.md#mtls-sa-bankom).
 
 `GET /card/return` i `GET /api/v1/transactions/{id}/return` su javni, jer ih otvara browser kupca. Zato iz njih ne izlazi ništa osim preusmerenja.
 

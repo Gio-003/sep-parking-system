@@ -126,7 +126,7 @@ Svaki servis ima svoju bazu u istom PostgreSQL serveru (`sep_db`, `bank_db`, `pa
 
 - [x] Tehnologije: određeno (Java/Spring Boot, Angular, PostgreSQL); proveriti sa timom da li i parking sistem ide istim stekom
 - [ ] Odlučeno: svaki način plaćanja je zaseban servis (plugin) registrovan u PSP-u, pa se novi dodaje bez gašenja PSP-a
-- [x] Odlučeno: PSP ↔ banka preko mTLS-a; ostaje da se napravi interni CA i sertifikati (keytool/openssl) i da se odluči da li nginx ili Spring proverava sertifikat
+- [x] Odlučeno i urađeno: PSP ↔ banka preko mTLS-a. Interni CA sa `nameConstraints` pravi `scripts/mtls/generate-certs.sh` (openssl). Sertifikat proverava Spring/Tomcat, na posebnim portovima sa `client-auth=need` (banka 9082 za `/bank/api/**`, plugin 9083 za callback), uz proveru CN-a i `nameConstraints`
 - [ ] Trajanje PAYMENT\_URL-a (predlog 15 min) i šta korisnik vidi kad istekne
 - [ ] Pravilo za istek parkinga tokom plaćanja produženja (KO, specijalni slučaj 7): predlog je da se produženje računa od starog `endAt`, a ako je sesija u međuvremenu istekla, kreira se nova sesija od trenutka potvrde ili ide refundacija; treba ga ucrtati već u ovaj dijagram
 - [ ] Pokretanje na 2 računara: koji servisi idu gde (npr. računar A: parking + banka, računar B: PSP + pluginovi) i Docker Compose po računaru
