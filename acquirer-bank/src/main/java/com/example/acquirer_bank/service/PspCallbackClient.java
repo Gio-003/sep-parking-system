@@ -2,7 +2,10 @@ package com.example.acquirer_bank.service;
 
 import com.example.acquirer_bank.config.PspProperties;
 import com.example.acquirer_bank.dto.BankCallback;
+import com.example.acquirer_bank.security.MtlsClientContext;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.scheduling.annotation.Async;
@@ -18,7 +21,9 @@ import java.time.Duration;
  * asinhrono, da odgovor kupcu ne čeka PSP. Ako ni posle {@code callbackMaxAttempts} pokušaja
  * PSP ne odgovori, odustaje: PSP stanje dobija upitom za status (GET /bank/api/transactions).
  * <p>
- * mTLS (sertifikat banke prema PSP-u) se dodaje u kasnijem koraku.
+ * Sa uključenim mTLS-om ({@link MtlsClientContext}) callback ide samo preko HTTPS-a, banka šalje
+ * svoj klijentski sertifikat, a sertifikat PSP-a mora biti od internog CA-a i u njegovim
+ * nameConstraints.
  */
 @Slf4j
 @Component
@@ -27,11 +32,26 @@ public class PspCallbackClient {
     private final RestClient restClient;
     private final PspProperties properties;
 
-    public PspCallbackClient(PspProperties properties) {
+    @Autowired
+    public PspCallbackClient(PspProperties properties, ObjectProvider<MtlsClientContext> mtls) {
+        this(properties, mtls.getIfAvailable());
+    }
+
+    /** @param mtls null kad je mTLS isključen (samo testovi) */
+    public PspCallbackClient(PspProperties properties, MtlsClientContext mtls) {
         this.properties = properties;
-        HttpClient httpClient = HttpClient.newBuilder()
-                .connectTimeout(properties.callbackTimeout())
-                .build();
+        // HTTP/1.1: JDK klijent preko običnog HTTP-a podrazumevano pokušava h2c upgrade,
+        // koji pri POST-u sa telom puca na serverima koji h2c ne podržavaju
+        HttpClient.Builder builder = HttpClient.newBuilder()
+                .version(HttpClient.Version.HTTP_1_1)
+                .connectTimeout(properties.callbackTimeout());
+        if (mtls != null) {
+            if (!properties.callbackUrl().startsWith("https://")) {
+                throw new IllegalStateException("Uz mTLS bank.psp.callback-url mora počinjati sa https://");
+            }
+            builder.sslContext(mtls.sslContext()).sslParameters(mtls.sslParameters());
+        }
+        HttpClient httpClient = builder.build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
         requestFactory.setReadTimeout(properties.callbackTimeout());
         this.restClient = RestClient.builder().requestFactory(requestFactory).build();

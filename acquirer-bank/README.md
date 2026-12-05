@@ -1,10 +1,10 @@
 # acquirer-bank
 
-Simulirana Acquirer banka (Spring Boot, port 8082, baza `bank_db`). Vodi račune kupaca i prodavca, izdaje PAYMENT_URL, validira karticu i rezerviše sredstva.
+Simulirana Acquirer banka (Spring Boot, baza `bank_db`). Vodi račune kupaca i prodavca, izdaje PAYMENT_URL, validira karticu i rezerviše sredstva. Sluša na dva HTTPS porta: **8082** za formu i **9082** (mTLS) za card-plugin; vidi [TLS i mTLS](#tls-i-mtls).
 
 ## Pokretanje
 
-Potrebna je PostgreSQL baza `bank_db` na `localhost:5432`.
+Potrebna je PostgreSQL baza `bank_db` na `localhost:5432` i sertifikati iz `scripts/mtls/generate-certs.sh` (vidi [TLS i mTLS](#tls-i-mtls)).
 
 ```bash
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # dev: lokalni ključevi i lozinka baze, CVV-ovi u logu
@@ -18,6 +18,70 @@ Tajne se čitaju iz `acquirer-bank/.env`, koji se ne commituje. Šablon je [.env
 | `BANK_DB_PASSWORD` | lozinka za bazu (`BANK_DB_URL` i `BANK_DB_USERNAME` su opcioni) |
 | `BANK_PAN_HMAC_KEY` | ključ za HMAC PAN-a, najmanje 32 karaktera |
 | `BANK_CVK` | ključ iz kog se računa CVV, najmanje 32 karaktera, različit od `BANK_PAN_HMAC_KEY` |
+| `BANK_TLS_KEYSTORE`, `BANK_TLS_KEYSTORE_PASSWORD` | PKCS12 sa ključem i sertifikatom banke (iz `certs/passwords.env`) |
+| `BANK_TLS_TRUSTSTORE`, `BANK_TLS_TRUSTSTORE_PASSWORD` | PKCS12 sa internim CA-om (iz `certs/passwords.env`) |
+
+## TLS i mTLS
+
+| Port | TLS | Putanje | Ko zove |
+| --- | --- | --- | --- |
+| 8082 | HTTPS, bez klijentskog sertifikata | samo `/bank/pay/**` | browser kupca (Angular forma) |
+| 9082 | HTTPS, klijentski sertifikat obavezan (`client-auth=need`) | samo `/bank/api/**` | card-plugin |
+
+TLS traži klijentski sertifikat po portu, a ne po putanji, pa su API i forma na različitim portovima. `PortRoutingFilter` vraća 404 za putanju na pogrešnom portu; bez njega bi se API mogao pozvati na 8082, bez sertifikata. Na 9082 `ClientCertificateFilter` posle TLS-a za svaki zahtev traži još dve stvari, a inače vraća 403:
+
+1. Imena u sertifikatu moraju biti u `nameConstraints` CA-a. JDK ograničenja iz root CA-a ne proverava (prihvatio bi sertifikat za `evil.example.com` potpisan našim CA-om), pa ih proverava `CaNameConstraints` (BouncyCastle, RFC 5280).
+2. CN mora biti u `bank.mtls.allowed-clients` (`card-plugin`). Lanac do našeg CA-a nije dovoljan, jer isti CA potpisuje i sertifikat banke.
+
+Callback ka pluginu (`bank.psp.callback-url`) ide na mTLS port plugina (9083). Banka šalje svoj sertifikat, a sertifikat plugina proverava i po imenu hosta i po `nameConstraints`.
+
+### Sertifikati
+
+Iz korena repoa:
+
+```bash
+scripts/mtls/generate-certs.sh          # pravi certs/ (gitignored); --force pravi sve ispočetka
+```
+
+Skripta pravi interni CA (`SEP Internal CA`) sa kritičnim `nameConstraints` (dozvoljeni su samo `localhost`, `acquirer-bank`, `card-plugin` i `127.0.0.1`), sertifikate banke i plugina i za svaki servis keystore i truststore (PKCS12). Na kraju ispiše redove za `.env` oba modula (isti sadržaj je u `certs/passwords.env`). `certs/ca.key` je privatni ključ CA-a: ne deli ga i ne commituj.
+
+### CA u Windows trust store-u (za formu u browseru)
+
+Forma u browseru zove `https://localhost:8082`. Da bi browser verovao sertifikatu banke, CA se dodaje u trust store trenutnog korisnika (Windows pita za potvrdu):
+
+```powershell
+certutil -user -addstore Root certs\ca.crt
+```
+
+Zbog `nameConstraints` ovaj CA ne može da izda važeći sertifikat ni za jedan drugi domen. Chrome i Edge koriste Windows trust store; Firefox ima svoj (Settings → Privacy & Security → Certificates → Import).
+
+**Uklanjanje** (kad više ne treba, i obavezno pre ponovnog dodavanja posle `generate-certs.sh --force`):
+
+```powershell
+certutil -user -store Root "SEP Internal CA"      # prikaži ga i proveri otisak (Cert Hash(sha1))
+certutil -user -delstore Root "SEP Internal CA"   # ukloni ga
+```
+
+Ako ima više CA-ova sa istim imenom, umesto imena navedi otisak (`Cert Hash(sha1)` iz prvog reda).
+
+### Ručna provera
+
+`curl` koji dolazi uz Git za Windows koristi Schannel. Za 8082 mu treba `--ssl-no-revoke`, jer naš CA nema CRL:
+
+```bash
+curl --ssl-no-revoke --cacert certs/ca.crt https://localhost:8082/bank/pay/<paymentId>
+```
+
+Schannel ne ume da pošalje klijentski sertifikat iz PKCS12 fajla (`SEC_E_UNKNOWN_CREDENTIALS`), pa se mTLS port proverava `curl`-om sa OpenSSL-om, npr. iz Dockera. `--connect-to` zadržava ime `localhost`, pa važi i provera imena hosta:
+
+```bash
+docker run --rm -v "$PWD/certs:/certs:ro" curlimages/curl:8.11.1 \
+  --connect-to localhost:9082:host.docker.internal:9082 --cacert /certs/ca.crt \
+  --cert-type P12 --cert "/certs/card-plugin-keystore.p12:<CARD_TLS_KEYSTORE_PASSWORD>" \
+  "https://localhost:9082/bank/api/transactions?merchantId=BANK-MRC-PARKING-01&stan=1&pspTimestamp=2026-01-01T00:00:00Z"
+```
+
+Sa sertifikatom plugina odgovor je 404 "Transakcija nije pronađena" (prošao je mTLS). Sa sertifikatom banke (`acquirer-bank-keystore.p12`) je 403, a bez sertifikata veza pada već u handshake-u.
 
 ## Test podaci (seed)
 
@@ -123,12 +187,16 @@ Iznos se ne šalje, banka ga čita iz svoje baze.
 | `bank.payment.form-origins` (CORS za `/bank/pay/**`) | `http://localhost:4201` | `BANK_PAYMENT_FORM_ORIGINS` |
 | `bank.payment.ttl` | `15m` | |
 | `bank.payment.processing-timeout` | `2m` | |
-| `bank.psp.callback-url` | `http://localhost:8083/card/callbacks/bank` | `BANK_PSP_CALLBACK_URL` |
+| `bank.psp.callback-url` | `https://localhost:9083/card/callbacks/bank` (mTLS port plugina) | `BANK_PSP_CALLBACK_URL` |
 | `bank.psp.return-url` | `http://localhost:8083/card/return` | `BANK_PSP_RETURN_URL` |
+| `bank.mtls.port` | `9082` | |
+| `bank.mtls.allowed-clients` | `card-plugin` | |
+| `bank.mtls.enabled` | `true` (isključuje se samo u testovima; bez ispravnog SSL bundle-a aplikacija ne startuje) | |
 
-Putanje card-plugin-a su opisane u [docs/card-plugin-api.md](../docs/card-plugin-api.md). mTLS između PSP-a i banke još nije uključen.
+Putanje card-plugin-a su opisane u [docs/card-plugin-api.md](../docs/card-plugin-api.md).
 
 ## Testovi
 
 - **H2** (bez baze i Dockera): jedinični testovi (Luhn, `MM/YY`, kriptografija) i API testovi `PaymentRequestApiTest` i `PaymentFormApiTest` (MockMvc, pomerljiv sat, mock callback-a).
 - **PostgreSQL preko Testcontainers-a** (potreban pokrenut Docker): `AccountReservationTest` i `CardPaymentPostgresTest` (paralelni POST-ovi na istu formu, nedovoljna sredstva, paralelna plaćanja sa istog računa). **Bez Dockera se ovi testovi preskaču, ne padaju.**
+- **mTLS** (bez Dockera i bez fajlova sa diska): `TestPki` pravi sertifikate u memoriji (BouncyCastle). `BankMtlsTest` podiže pravi Tomcat sa oba porta. Proverava da prolazi samo sertifikat plugina, a da se odbijaju poziv bez sertifikata, sertifikat drugog CA-a, sertifikat našeg CA-a za ime van `nameConstraints`, nedozvoljen CN i putanje na pogrešnom portu (i sa `/../`). `PspCallbackClientMtlsTest` (WireMock sa HTTPS-om i obaveznim klijentskim sertifikatom) i `CaNameConstraintsTest` pokrivaju callback i proveru imena.
