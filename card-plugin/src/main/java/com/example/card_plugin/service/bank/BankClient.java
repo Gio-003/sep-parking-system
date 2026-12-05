@@ -5,7 +5,10 @@ import com.example.card_plugin.dto.bank.BankCreatePaymentRequest;
 import com.example.card_plugin.dto.bank.BankCreatePaymentResponse;
 import com.example.card_plugin.dto.bank.BankErrorBody;
 import com.example.card_plugin.dto.bank.BankTransactionStatus;
+import com.example.card_plugin.security.MtlsClientContext;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -22,7 +25,10 @@ import java.util.Optional;
  * <p>
  * 4xx → {@link BankRejectedException} (definitivno), sve ostalo što nije uspeh →
  * {@link BankUnavailableException} (ishod nepoznat, sme da se ponovi).
- * mTLS prema banci dolazi za KO.
+ * <p>
+ * Sa uključenim mTLS-om ({@link MtlsClientContext}) banka se zove samo preko HTTPS-a (mTLS port
+ * banke, 9082), plugin šalje svoj klijentski sertifikat, a sertifikat banke mora biti od internog
+ * CA-a i u njegovim nameConstraints.
  */
 @Slf4j
 @Component
@@ -30,13 +36,25 @@ public class BankClient {
 
     private final RestClient restClient;
 
-    public BankClient(BankProperties properties) {
+    @Autowired
+    public BankClient(BankProperties properties, ObjectProvider<MtlsClientContext> mtls) {
+        this(properties, mtls.getIfAvailable());
+    }
+
+    /** @param mtls null kad je mTLS isključen (samo testovi) */
+    public BankClient(BankProperties properties, MtlsClientContext mtls) {
         // HTTP/1.1: JDK klijent podrazumevano pokušava h2c upgrade, koji pri POST-u sa telom
         // puca ("Can't get stream 1") na serverima koji h2c ne podržavaju
-        HttpClient httpClient = HttpClient.newBuilder()
+        HttpClient.Builder builder = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(properties.connectTimeout())
-                .build();
+                .connectTimeout(properties.connectTimeout());
+        if (mtls != null) {
+            if (!properties.baseUrl().startsWith("https://")) {
+                throw new IllegalStateException("Uz mTLS card.bank.base-url mora počinjati sa https://");
+            }
+            builder.sslContext(mtls.sslContext()).sslParameters(mtls.sslParameters());
+        }
+        HttpClient httpClient = builder.build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(properties.readTimeout());
         this.restClient = RestClient.builder()

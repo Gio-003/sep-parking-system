@@ -8,9 +8,10 @@ import org.springframework.context.annotation.Configuration;
 import java.time.Clock;
 
 /**
- * Autentifikacija za KT1: samo {@code /card/api/**} (PSP Core) traži {@code X-Internal-Token}.
- * {@code /card/callbacks/bank} je otvoren, ali plugin ne veruje telu callback-a nego status
- * uvek potvrđuje upitom banci. {@code /card/return} otvara browser kupca.
+ * {@code /card/api/**} (PSP Core) traži {@code X-Internal-Token} (KT1; za KO mTLS i prema Core-u).
+ * {@code /card/callbacks/bank} je dostupan samo na mTLS portu, sa sertifikatom banke
+ * ({@link MtlsConfig}); plugin i tada ne veruje telu callback-a, nego status potvrđuje upitom
+ * banci. {@code /card/return} otvara browser kupca.
  */
 @Configuration
 public class SecurityConfig {

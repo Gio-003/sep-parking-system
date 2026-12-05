@@ -15,8 +15,9 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RestController;
 
 /**
- * Callback banke. Bez autentifikacije u KT1 (za KO mTLS), ali to ne otvara mogućnost lažnog
- * ishoda: status se uvek potvrđuje upitom banci ({@link BankStatusSync}).
+ * Callback banke. Dostupan je samo na mTLS portu (9083), samo sa sertifikatom banke
+ * ({@code MtlsConfig}). Status iz callback-a se i dalje ne upisuje: uvek se potvrđuje upitom
+ * banci ({@link BankStatusSync}), pa ni kompromitovan sertifikat ne može da podmetne ishod.
  * <p>
  * 200: callback je obrađen (i ako banka još nema ishod; tada ga kasnije uzima reconciler).
  * 404: nepoznat zahtev. 503: banka nije odgovorila na proveru, pa neka ponovi callback.
