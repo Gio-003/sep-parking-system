@@ -1,0 +1,11 @@
+# Lokalna uputstva za Claude Code (za sada samo lokalno)
+CLAUDE.md
+
+# Lokalne tajne (env fajlovi); commituje se samo .env.example
+.env
+.env.*
+!.env.example
+
+# Sertifikati i ključevi za mTLS (scripts/mtls/generate-certs.sh); nikad se ne commituju
+certs/
+*.p12

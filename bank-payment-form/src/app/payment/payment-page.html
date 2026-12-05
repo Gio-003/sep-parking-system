@@ -1,0 +1,173 @@
+@switch (state()) {
+  @case ('loading') {
+    <section class="card notice" data-testid="loading" aria-busy="true">
+      <p>Učitavanje podataka o plaćanju…</p>
+    </section>
+  }
+
+  @case ('unavailable') {
+    @if (unavailable(); as view) {
+      <section class="card notice" data-testid="unavailable" role="alert">
+        <h1 data-testid="unavailable-message">{{ view.message }}</h1>
+        @if (view.detail) {
+          <p>{{ view.detail }}</p>
+        }
+        @if (view.returnUrl) {
+          <a class="button secondary" [href]="view.returnUrl" data-testid="return-link">
+            Povratak na prodavca
+          </a>
+        }
+      </section>
+    }
+  }
+
+  @case ('result') {
+    @if (result(); as res) {
+      <section
+        class="card notice result"
+        [class.success]="res.status === 'RESERVED'"
+        [class.failure]="res.status !== 'RESERVED'"
+        data-testid="result"
+        role="status"
+      >
+        <h1 data-testid="result-message">{{ res.message }}</h1>
+        @if (res.redirectUrl) {
+          <p data-testid="countdown">Povratak na prodavca za {{ redirectIn() }} s…</p>
+          <a
+            class="button"
+            [href]="res.redirectUrl"
+            (click)="continueNow($event)"
+            data-testid="continue-link"
+          >
+            Nastavi odmah
+          </a>
+        } @else {
+          <p>Povratak na prodavca nije moguć. Proverite status plaćanja kod prodavca.</p>
+        }
+      </section>
+    }
+  }
+
+  @default {
+    @if (payment(); as p) {
+      <section class="card">
+        <dl class="summary">
+          <div>
+            <dt>Prodavac</dt>
+            <dd data-testid="merchant">{{ p.merchantName }}</dd>
+          </div>
+          <div>
+            <dt>Iznos</dt>
+            <dd class="amount" data-testid="amount">
+              {{ p.amount | number: '1.2-2' }} {{ p.currency }}
+            </dd>
+          </div>
+        </dl>
+        <p class="remaining" data-testid="remaining">
+          Forma važi još <strong>{{ remainingLabel() }}</strong>
+        </p>
+
+        <!-- bez action atributa: Angular sprečava podrazumevano slanje, podaci ne idu u URL -->
+        <form [formGroup]="form" (ngSubmit)="submit()" novalidate data-testid="card-form">
+          <div class="logos" aria-label="Prihvaćene kartice">
+            @for (logo of logos; track logo.brand) {
+              <img
+                class="logo"
+                [src]="logo.src"
+                [alt]="logo.alt"
+                [attr.data-brand]="logo.brand"
+                [class.active]="brand() === logo.brand"
+                [class.dimmed]="brand() !== null && brand() !== logo.brand"
+              />
+            }
+          </div>
+
+          <label for="pan">Broj kartice</label>
+          <input
+            id="pan"
+            formControlName="pan"
+            type="text"
+            inputmode="numeric"
+            autocomplete="cc-number"
+            maxlength="23"
+            placeholder="1234 5678 9012 3456"
+            spellcheck="false"
+            [attr.aria-invalid]="errorFor('pan') !== null"
+            (input)="onPanInput($event)"
+          />
+          @if (errorFor('pan'); as msg) {
+            <p class="field-error" data-testid="error-pan">{{ msg }}</p>
+          }
+
+          <div class="row">
+            <div>
+              <label for="expiry">Važi do</label>
+              <input
+                id="expiry"
+                formControlName="expiry"
+                type="text"
+                inputmode="numeric"
+                autocomplete="cc-exp"
+                maxlength="5"
+                placeholder="MM/YY"
+                [attr.aria-invalid]="errorFor('expiry') !== null"
+                (input)="onExpiryInput($event)"
+              />
+              @if (errorFor('expiry'); as msg) {
+                <p class="field-error" data-testid="error-expiry">{{ msg }}</p>
+              }
+            </div>
+            <div>
+              <label for="securityCode">Sigurnosni kod (CVV)</label>
+              <input
+                id="securityCode"
+                formControlName="securityCode"
+                type="password"
+                inputmode="numeric"
+                autocomplete="cc-csc"
+                maxlength="3"
+                placeholder="123"
+                [attr.aria-invalid]="errorFor('securityCode') !== null"
+              />
+              @if (errorFor('securityCode'); as msg) {
+                <p class="field-error" data-testid="error-securityCode">{{ msg }}</p>
+              }
+            </div>
+          </div>
+
+          <label for="cardHolderName">Ime vlasnika kartice</label>
+          <input
+            id="cardHolderName"
+            formControlName="cardHolderName"
+            type="text"
+            autocomplete="cc-name"
+            maxlength="50"
+            placeholder="PETAR PETROVIĆ"
+            spellcheck="false"
+            [attr.aria-invalid]="errorFor('cardHolderName') !== null"
+          />
+          @if (errorFor('cardHolderName'); as msg) {
+            <p class="field-error" data-testid="error-cardHolderName">{{ msg }}</p>
+          }
+
+          @if (serverError(); as msg) {
+            <p class="form-error" role="alert" data-testid="server-error">{{ msg }}</p>
+          }
+
+          <button
+            type="submit"
+            class="button pay"
+            [disabled]="state() !== 'ready'"
+            data-testid="pay-button"
+          >
+            @if (state() === 'submitting') {
+              Obrada plaćanja…
+            } @else {
+              Plati {{ p.amount | number: '1.2-2' }} {{ p.currency }}
+            }
+          </button>
+        </form>
+      </section>
+    }
+  }
+}

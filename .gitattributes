@@ -1,0 +1,2 @@
+# Shell skripte moraju imati LF i na Windows checkout-u (bash ne podnosi CRLF)
+*.sh text eol=lf
