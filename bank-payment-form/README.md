@@ -43,3 +43,15 @@ Sertifikat banke potpisuje interni CA, pa browser mora da mu veruje. Inače zaht
 ## Logo-i
 
 `public/assets/cards/{visa,mastercard,dinacard}.svg`. **Ovo su verne reprodukcije, ne zvanični fajlovi:** Mastercard je geometrijski tačan, a Visa i DinaCard su približni znakovi. Pre predaje ih zameni zvaničnim acceptance-mark SVG-ovima (Visa Brand Center, Mastercard Brand Center, DinaCard/NBS), pod istim imenima. Kod ne treba menjati.
+
+## Docker
+
+```bash
+docker build -t bank-payment-form bank-payment-form                                    # iz korena repoa
+docker run --rm -p 4201:8080 -e API_URL=https://localhost:8082 bank-payment-form
+```
+
+- Build ide kroz `node:22-alpine`, a statika se servira iz `nginxinc/nginx-unprivileged` (korisnik `nginx`, uid 101, port 8080 u kontejneru).
+- `API_URL` (podrazumevano `https://localhost:8082`) se pri startu upisuje u `config.json` (`docker/05-config-json.sh`) i u CSP `connect-src` (`docker/default.conf.template`). Dozvoljen je samo `http(s)` origin, bez putanje i posebnih znakova; inače kontejner ne startuje.
+- nginx šalje zaglavlja CSP (`script-src 'self'`, `form-action 'none'`, `frame-ancestors 'none'`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy: no-referrer` i `Permissions-Policy`. `index.html` i `config.json` se ne keširaju, a heširani JS i CSS se keširaju godinu dana.
+- Production build ne ubacuje kritični CSS inline (`inlineCritical: false`), jer bi njegov `onload` handler blokirao CSP.

@@ -26,3 +26,15 @@ Potreban je pokrenut `psp-backend` na `http://localhost:8080`. Adresa se čita p
 - Završni status (`SUCCESS`, `FAILED`, `ERROR`, `EXPIRED`): poruka i link "Povratak na prodavca".
 - Povratak na prodavca uvek ide preko `GET {psp}/checkout/{id}/return`: PSP bira success/failed/error URL prodavca prema statusu, pa ih stranica ne zna.
 - Ništa se ne čuva u `localStorage`, `sessionStorage` ni kolačićima (za to postoji test).
+
+## Docker
+
+```bash
+docker build -t psp-checkout psp-checkout                                    # iz korena repoa
+docker run --rm -p 4202:8080 -e API_URL=http://localhost:8080 psp-checkout
+```
+
+- Build ide kroz `node:22-alpine`, a statika se servira iz `nginxinc/nginx-unprivileged` (korisnik `nginx`, uid 101, port 8080 u kontejneru).
+- `API_URL` (podrazumevano `http://localhost:8080`) se pri startu upisuje u `config.json` (`docker/05-config-json.sh`) i u CSP `connect-src` (`docker/default.conf.template`). Dozvoljen je samo `http(s)` origin, bez putanje i posebnih znakova; inače kontejner ne startuje.
+- nginx šalje zaglavlja CSP (`script-src 'self'`, `form-action 'none'`, `frame-ancestors 'none'`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy: no-referrer` i `Permissions-Policy`. `index.html` i `config.json` se ne keširaju, a heširani JS i CSS se keširaju godinu dana.
+- Production build ne ubacuje kritični CSS inline (`inlineCritical: false`), jer bi njegov `onload` handler blokirao CSP.
