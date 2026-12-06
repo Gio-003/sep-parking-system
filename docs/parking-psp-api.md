@@ -39,6 +39,7 @@ Super admin registruje parking kao klijenta PSP-a u PSP dashboard-u. Parking tad
 Webhook URL i tajnu za potpis parking podešava sam, ulogovan u PSP dashboard kao klijent:
 
 - `PUT /api/client/webhook` `{"url":"http://localhost:8085/api/payments/webhook"}`
+  - URL mora da vodi na javnu adresu. PSP odbija loopback, privatne i link-local adrese (zaštita od SSRF), i pri čuvanju i pri svakom slanju. Lokalno (parking na `localhost`) PSP se pokreće sa profilom `dev`, koji to dozvoljava.
 - `POST /api/client/webhook/secret` vraća novu tajnu, `{"secret":"…"}`. Prikazuje se samo jednom, a stara tajna prestaje da važi.
 
 API ključ i tajna za webhook su tajne parking backend-a. Ne idu u frontend, git ni logove.
@@ -192,7 +193,7 @@ public ResponseEntity<Void> webhook(@RequestHeader("X-PSP-Signature") String hea
 
 ### Ponavljanje
 
-Ako parking ne vrati `2xx` (greška, timeout, nedostupan servis), PSP ponavlja slanje posle 30 s, 1, 2, 4, 8, 16 i 32 min, pa još tri puta na po 1 h. To je ukupno 10 pokušaja, u periodu od oko 4 h. Posle toga PSP odustaje, a parking ishod može da sazna upitom statusa (4). Svaki pokušaj ima novi `t` i novi potpis, a isti `eventId` i isto telo.
+Ako parking ne vrati `2xx` (greška, timeout, nedostupan servis), PSP ponavlja slanje posle 30 s, 1, 2, 4, 8, 16 i 32 min, pa još tri puta na po 1 h. To je prvo slanje i još 10 ponavljanja (ukupno 11 pokušaja), u periodu od oko 4 h. Jedno slanje čeka odgovor najviše 5 s; preusmerenja (3xx) se ne prate i računaju se kao neuspeh. Posle toga PSP odustaje, a parking ishod može da sazna upitom statusa (4). Svaki pokušaj ima novi `t` i novi potpis, a isti `eventId` i isto telo.
 
 ## (4) Upit statusa: parking → PSP
 

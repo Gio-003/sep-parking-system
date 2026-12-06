@@ -3,8 +3,8 @@ package com.example.psp_backend.payment.transaction;
 import com.example.psp_backend.model.Client;
 import com.example.psp_backend.payment.support.PaymentFixture;
 import com.example.psp_backend.payment.support.PluginWireMock;
-import com.example.psp_backend.payment.transaction.PluginStatusService.Outcome;
-import com.example.psp_backend.payment.transaction.PluginStatusService.Result;
+import com.example.psp_backend.payment.transaction.TransactionTransitions.Outcome;
+import com.example.psp_backend.payment.transaction.TransactionTransitions.Result;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -51,7 +51,7 @@ class PluginStatusPostgresTest {
     @Autowired
     private PaymentFixture fixture;
     @Autowired
-    private PluginStatusService service;
+    private TransactionTransitions transitions;
     @Autowired
     private PspTransactionRepository transactions;
     @Autowired
@@ -73,7 +73,7 @@ class PluginStatusPostgresTest {
                 TransactionStatus status = i % 2 == 0 ? TransactionStatus.SUCCESS : TransactionStatus.FAILED;
                 futures.add(pool.submit(() -> {
                     start.await();
-                    return service.apply(tx.getPspTransactionId(), "CARD", new PluginStatusReport(status, PAYMENT_ID,
+                    return transitions.applyPluginStatus(tx.getPspTransactionId(), "CARD", new PluginStatusReport(status, PAYMENT_ID,
                             null, null, "GTX-1", Instant.now()), "CARD");
                 }));
             }

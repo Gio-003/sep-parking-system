@@ -7,6 +7,8 @@ import com.example.psp_backend.payment.transaction.PspTransactionRepository;
 import com.example.psp_backend.payment.transaction.TransactionEventRepository;
 import com.example.psp_backend.payment.transaction.TransactionService;
 import com.example.psp_backend.payment.transaction.TransactionService.InitCommand;
+import com.example.psp_backend.payment.webhook.ClientWebhookRepository;
+import com.example.psp_backend.payment.webhook.WebhookDeliveryRepository;
 import com.example.psp_backend.repository.ClientPaymentMethodRepository;
 import com.example.psp_backend.repository.ClientRepository;
 import com.example.psp_backend.repository.PaymentMethodRepository;
@@ -36,15 +38,20 @@ public class PaymentFixture {
     private final TransactionService service;
     private final PspTransactionRepository transactions;
     private final TransactionEventRepository events;
+    private final WebhookDeliveryRepository deliveries;
+    private final ClientWebhookRepository webhooks;
 
     public PaymentFixture(ClientRepository clients, PaymentMethodRepository methods, ClientPaymentMethodRepository clientMethods,
-                    TransactionService service, PspTransactionRepository transactions, TransactionEventRepository events) {
+                    TransactionService service, PspTransactionRepository transactions, TransactionEventRepository events,
+                          WebhookDeliveryRepository deliveries, ClientWebhookRepository webhooks) {
         this.clients = clients;
         this.methods = methods;
         this.clientMethods = clientMethods;
         this.service = service;
         this.transactions = transactions;
         this.events = events;
+        this.deliveries = deliveries;
+        this.webhooks = webhooks;
     }
 
     public Client merchant(String merchantId, boolean cardActive, String cardConfigJson) {
@@ -87,6 +94,8 @@ public class PaymentFixture {
     }
 
     public void cleanUp() {
+        deliveries.deleteAll();
+        webhooks.deleteAll();
         events.deleteAll();
         transactions.deleteAll();
         clientMethods.deleteAll();

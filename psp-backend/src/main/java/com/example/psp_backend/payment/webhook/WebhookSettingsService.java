@@ -34,14 +34,16 @@ public class WebhookSettingsService {
     private final UserAccountRepository users;
     private final WebhookSecretCipher cipher;
     private final Clock clock;
+    private final WebhookTargetGuard guard;
     private final SecureRandom random = new SecureRandom();
 
     public WebhookSettingsService(ClientWebhookRepository webhooks, UserAccountRepository users,
-                                  WebhookSecretCipher cipher, Clock clock) {
+                                  WebhookSecretCipher cipher, Clock clock, WebhookTargetGuard guard) {
         this.webhooks = webhooks;
         this.users = users;
         this.cipher = cipher;
         this.clock = clock;
+        this.guard = guard;
     }
 
     public record WebhookView(String url, boolean secretConfigured, Instant secretRotatedAt) {
@@ -101,10 +103,11 @@ public class WebhookSettingsService {
     }
 
     /**
-     * Apsolutni http(s) URL sa hostom, bez korisničkog imena/lozinke i fragmenta, do 500 znakova.
-     * localhost je dozvoljen jer parking lokalno radi na njemu (KT1).
+     * Apsolutni http(s) URL sa hostom, bez korisničkog imena/lozinke i fragmenta, do 500 znakova,
+     * čiji host vodi samo na javne adrese (SSRF, WebhookTargetGuard). localhost i privatne adrese
+     * su dozvoljeni samo sa psp.webhook.allow-private-hosts=true (dev profil).
      */
-    static String validateUrl(String url) {
+    String validateUrl(String url) {
         String value = url == null ? "" : url.trim();
         URI uri;
         try {
@@ -116,6 +119,11 @@ public class WebhookSettingsService {
         if (value.length() > 500 || !uri.isAbsolute() || !(scheme.equals("http") || scheme.equals("https"))
                 || uri.getHost() == null || uri.getRawUserInfo() != null || uri.getRawFragment() != null) {
             throw invalidUrl();
+        }
+        try {
+            guard.resolve(uri);
+        } catch (WebhookTargetGuard.RejectedTargetException e) {
+            throw new BusinessException(HttpStatus.BAD_REQUEST, "Webhook URL nije dozvoljen: " + e.getMessage());
         }
         return value;
     }

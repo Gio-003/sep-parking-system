@@ -96,11 +96,11 @@ class ClientWebhookApiTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.url").value(URL))
                 .andExpect(jsonPath("$.secretConfigured").value(false));
-        mvc.perform(as(parkingToken, putUrl("https://parking.example.com/hook")))
+        mvc.perform(as(parkingToken, putUrl("https://203.0.113.10/hook")))
                 .andExpect(status().isOk());
 
         assertThat(webhooks.findByClientId(parking.getId()).orElseThrow().getUrl())
-                .isEqualTo("https://parking.example.com/hook");
+                .isEqualTo("https://203.0.113.10/hook");
         assertThat(webhooks.count()).isEqualTo(1);
         mvc.perform(as(otherToken, get("/api/client/webhook")))
                 .andExpect(jsonPath("$.url").value(nullValue()));

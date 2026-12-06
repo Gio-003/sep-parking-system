@@ -33,19 +33,19 @@ public class PluginStatusReconciler {
     static final int BATCH = 50;
 
     private final PspTransactionRepository transactions;
-    private final PluginStatusService statuses;
+    private final TransactionTransitions transitions;
     private final PluginClient plugins;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Duration checkAfter;
     private final Duration recheckEvery;
 
-    public PluginStatusReconciler(PspTransactionRepository transactions, PluginStatusService statuses,
+    public PluginStatusReconciler(PspTransactionRepository transactions, TransactionTransitions transitions,
                                   PluginClient plugins, TransactionTemplate tx, Clock clock,
                                   @Value("${psp.transactions.redirected-check-after:20m}") Duration checkAfter,
                                   @Value("${psp.transactions.redirected-recheck-every:5m}") Duration recheckEvery) {
         this.transactions = transactions;
-        this.statuses = statuses;
+        this.transitions = transitions;
         this.plugins = plugins;
         this.tx = tx;
         this.clock = clock;
@@ -81,11 +81,11 @@ public class PluginStatusReconciler {
             return;
         }
         PluginPaymentStatus r = reply.get();
-        PluginStatusService.Outcome outcome = statuses.apply(t.getPspTransactionId(), t.getPaymentMethod(),
+        TransactionTransitions.Outcome outcome = transitions.applyPluginStatus(t.getPspTransactionId(), t.getPaymentMethod(),
                 new PluginStatusReport(status.get(), r.paymentId(), null, null, r.globalTransactionId(),
                         r.acquirerTimestamp()),
                 t.getPaymentMethod() + " (upit Core-a)");
-        if (outcome.result() == PluginStatusService.Result.CONFLICT) {
+        if (outcome.result() == TransactionTransitions.Result.CONFLICT) {
             log.warn("Upit statusa za {}: {}", t.getPspTransactionId(), outcome.message());
         }
     }

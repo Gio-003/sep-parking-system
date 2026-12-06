@@ -4,8 +4,8 @@ import com.example.psp_backend.common.exception.BusinessException;
 import com.example.psp_backend.payment.error.InvalidFieldException;
 import com.example.psp_backend.payment.security.PluginPrincipal;
 import com.example.psp_backend.payment.transaction.PluginStatusReport;
-import com.example.psp_backend.payment.transaction.PluginStatusService;
-import com.example.psp_backend.payment.transaction.PluginStatusService.Outcome;
+import com.example.psp_backend.payment.transaction.TransactionTransitions;
+import com.example.psp_backend.payment.transaction.TransactionTransitions.Outcome;
 import com.example.psp_backend.payment.transaction.TransactionStatus;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -33,10 +33,10 @@ import java.util.UUID;
 @Tag(name = "Interni API (plugin-i)", description = "Zaglavlje X-Internal-Token")
 public class InternalTransactionController {
 
-    private final PluginStatusService service;
+    private final TransactionTransitions transitions;
 
-    public InternalTransactionController(PluginStatusService service) {
-        this.service = service;
+    public InternalTransactionController(TransactionTransitions transitions) {
+        this.transitions = transitions;
     }
 
     public record StatusResponse(UUID pspTransactionId, TransactionStatus status) {
@@ -57,7 +57,7 @@ public class InternalTransactionController {
             throw new InvalidFieldException("globalTransactionId",
                     "Za SUCCESS su obavezni globalTransactionId i acquirerTimestamp");
         }
-        Outcome outcome = service.apply(pspTransactionId, plugin.methodCode(), new PluginStatusReport(
+        Outcome outcome = transitions.applyPluginStatus(pspTransactionId, plugin.methodCode(), new PluginStatusReport(
                 request.status(), request.paymentId(), request.stan(), request.pspTimestamp(),
                 request.globalTransactionId(), request.acquirerTimestamp()), plugin.methodCode());
         return switch (outcome.result()) {
