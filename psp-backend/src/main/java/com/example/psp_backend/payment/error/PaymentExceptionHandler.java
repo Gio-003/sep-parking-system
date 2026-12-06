@@ -8,6 +8,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.ErrorResponse;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
@@ -77,6 +79,15 @@ public class PaymentExceptionHandler {
             MethodArgumentTypeMismatchException.class})
     ResponseEntity<ApiError> badParameter(Exception ex) {
         return body(HttpStatus.BAD_REQUEST, "Neispravan zahtev", List.of());
+    }
+
+    /**
+     * Odbijanje iz {@code @PreAuthorize} se prosleđuje Spring Security-ju (401 bez prijave,
+     * 403 za pogrešnu rolu), umesto da ga uhvati opšti handler kao 500.
+     */
+    @ExceptionHandler({AccessDeniedException.class, AuthenticationException.class})
+    void security(RuntimeException ex) {
+        throw ex;
     }
 
     /** ostale Spring greške (405, 415, …) zadržavaju svoj status; sve drugo je 500 */
