@@ -1,2 +1,7 @@
 # Shell skripte moraju imati LF i na Windows checkout-u (bash ne podnosi CRLF)
 *.sh text eol=lf
+
+# Docker fajlovi: LF i na Windows checkout-u (image se gradi na Linux-u)
+Dockerfile text eol=lf
+**/docker/** text eol=lf
+docker-compose.yml text eol=lf
