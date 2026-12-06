@@ -1,0 +1,233 @@
+# Ručni end-to-end test plaćanja karticom
+
+Ceo tok sa lažnim parkingom: parking → PSP (`psp-backend`) → `psp-checkout` → `card-plugin` → `acquirer-bank` → `bank-payment-form` → webhook nazad parkingu.
+
+| Servis | Port | Pokretanje |
+| --- | --- | --- |
+| `acquirer-bank` | 8082 HTTPS (forma), 9082 mTLS (API) | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` |
+| `card-plugin` | 8083 HTTP (Core, browser), 9083 mTLS (callback banke) | isto |
+| `psp-backend` | 8080 | isto (profil `dev` je **obavezan**, vidi korak 4) |
+| `bank-payment-form` | 4201 | `npm start` |
+| `psp-checkout` | 4202 | `npm start` |
+| lažni parking | 8085 | `node scripts/e2e/fake-parking.mjs` |
+| `psp-dashboard` (opciono) | 4200 | `npm start` |
+
+Sve komande su iz korena repoa, osim ako piše drugačije.
+
+## 1. Preduslovi
+
+- Java 17, Node 18 ili noviji (skripte koriste ugrađeni `fetch`), OpenSSL 3.2 ili noviji (Git za Windows ga ima).
+- PostgreSQL na `localhost:5432` sa tri baze: `sep_db` (psp-backend), `bank_db` i `card_plugin_db`. Šeme prave sami servisi.
+- `npm install` u `bank-payment-form/` i `psp-checkout/` (jednom).
+
+## 2. Sertifikati i CA (jednom)
+
+```bash
+scripts/mtls/generate-certs.sh        # pravi certs/ (gitignored)
+```
+
+Skripta na kraju ispiše `BANK_TLS_*` i `CARD_TLS_*` redove (isti sadržaj je u `certs/passwords.env`). Oni idu u `.env` banke i plugina (korak 3).
+
+Forma banke u browseru zove `https://localhost:8082`, pa browser mora da veruje internom CA-u. U PowerShell-u, iz korena repoa:
+
+```powershell
+certutil -user -addstore Root certs\ca.crt
+```
+
+Posle toga restartuj browser. Uklanjanje i napomene o Firefox-u su u [acquirer-bank/README.md](../../acquirer-bank/README.md#ca-u-windows-trust-store-u-za-formu-u-browseru). Ako ponovo pokreneš `generate-certs.sh --force`, stari CA prvo ukloni iz trust store-a, pa dodaj novi i ažuriraj `.env` fajlove.
+
+## 3. `.env` fajlovi
+
+Nijedan se ne commituje. Šabloni su `.env.example` u svakom modulu.
+
+| Fajl | Šta mora da sadrži |
+| --- | --- |
+| `acquirer-bank/.env` | `BANK_DB_PASSWORD`, `BANK_PAN_HMAC_KEY`, `BANK_CVK` (ili ih daje `dev` profil) i **četiri `BANK_TLS_*` reda** iz `certs/passwords.env` |
+| `card-plugin/.env` | četiri `CARD_TLS_*` reda iz `certs/passwords.env`. `CARD_DB_PASSWORD` i `PSP_INTERNAL_TOKEN` su opcioni u `dev` profilu (lozinka `root`, token `dev-only-internal-token-0123456789abcdef`) |
+| `psp-backend/.env` | `PSP_CARD_PLUGIN_TOKEN` = **ista vrednost** kao `PSP_INTERNAL_TOKEN` plugina (u `dev` profilu plugina bez `.env`: `dev-only-internal-token-0123456789abcdef`), i `PSP_WEBHOOK_KEY` = izlaz `openssl rand -base64 32` |
+| `scripts/e2e/.env` | `PARKING_MERCHANT_ID`, `PARKING_API_KEY`, `PARKING_WEBHOOK_SECRET`. Popunjava se u koraku 5 |
+
+Bez `PSP_CARD_PLUGIN_TOKEN` checkout ne nudi karticu. Bez `PSP_WEBHOOK_KEY` tajna za webhook ne može da se napravi (`503`).
+
+## 4. Redosled pokretanja
+
+Svaki servis u svom terminalu, i to iz direktorijuma modula (`.env` se traži u radnom direktorijumu):
+
+1. `cd acquirer-bank && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`. Pri prvom pokretanju (prazna `bank_db`) seed ispiše test kartice sa CVV-om u log. Zapiši ih.
+2. `cd card-plugin && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`
+3. `cd psp-backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`. **Profil `dev` je obavezan**: samo on dozvoljava webhook na `localhost` (inače SSRF zaštita odbija URL već pri čuvanju).
+4. `cd bank-payment-form && npm start`
+5. `cd psp-checkout && npm start`
+6. `node scripts/e2e/fake-parking.mjs` (posle koraka 5, kad postoji tajna).
+
+Servis se gasi sa `Ctrl+C` u njegovom terminalu. Na Windows-u gašenje samo roditeljskog procesa (npr. terminala bez `Ctrl+C`) zna da ostavi `java.exe` da radi; proveri sa `netstat -ano | findstr :8083`.
+
+## 5. Podešavanje klijenta preko Swagger-a (jednom)
+
+Swagger: <http://localhost:8080/swagger-ui.html>. Token se unosi preko dugmeta **Authorize** (samo token, bez reči `Bearer`).
+
+1. `POST /auth/login` kao super admin: `{"username":"superadmin","password":"<app.admin.password iz psp-backend/src/main/resources/application.properties>"}`. Iz odgovora uzmi `accessToken` i unesi ga u Authorize.
+2. `POST /api/admin/client`:
+   ```json
+   {"name":"Parking E2E d.o.o.","contactEmail":"<tvoj email>","username":"parking-e2e"}
+   ```
+   Odgovor sadrži `merchantId`, `apiKey` i `temporaryPassword`. **Prikazuju se samo jednom.** `merchantId` i `apiKey` upiši u `scripts/e2e/.env`.
+   PSP pri registraciji šalje mejl preko Gmail naloga iz `application.properties`. Ako slanje ne uspe, ne uspe ni registracija.
+3. `PUT /api/admin/client/{merchantId}`: adrese na koje PSP vraća kupca (stranice lažnog parkinga):
+   ```json
+   {"name":"Parking E2E d.o.o.","contactEmail":"<tvoj email>",
+    "successUrl":"http://localhost:8085/placanje/uspeh",
+    "failedUrl":"http://localhost:8085/placanje/neuspeh",
+    "errorUrl":"http://localhost:8085/placanje/greska"}
+   ```
+4. `PUT /api/admin/clients/{merchantId}/payment-methods/CARD/config`: `{"acquirerMerchantId":"BANK-MRC-PARKING-01"}` (prodavac iz seed-a banke). Bez ovoga checkout ne nudi karticu.
+5. Authorize → Logout. `POST /auth/login` kao `parking-e2e` sa `temporaryPassword`, pa novi token u Authorize. Dashboard bi tražio promenu lozinke (`POST /auth/change-password`); API to ne traži, ali je možeš promeniti.
+6. `PUT /api/client/webhook`: `{"url":"http://localhost:8085/api/payments/webhook"}`
+7. `POST /api/client/webhook/secret`: vrednost `secret` (`whsec_…`) upiši u `scripts/e2e/.env` kao `PARKING_WEBHOOK_SECRET`. Prikazuje se samo jednom; nova rotacija poništava staru tajnu.
+
+Za isto preko dashboard-a (4200) korak 4 i koraci 6–7 još nemaju ekran.
+
+## 6. Skripte
+
+```bash
+cp scripts/e2e/.env.example scripts/e2e/.env          # pa popuni (korak 5)
+
+node scripts/e2e/fake-parking.mjs                      # lažni parking na :8085
+PARKING_FAIL=503 node scripts/e2e/fake-parking.mjs     # webhook uvek dobija 503
+
+node scripts/e2e/psp.mjs init                          # nova porudžbina ORD-E2E-<vreme>, 250.00 RSD
+node scripts/e2e/psp.mjs init ORD-1 250.00 RSD         # zadat merchantOrderId, iznos, valuta
+node scripts/e2e/psp.mjs status ORD-1                  # GET /api/v1/transactions?merchantOrderId=ORD-1
+```
+
+`psp.mjs init` ispisuje sirov odgovor PSP-a i `paymentPageUrl`, koji se otvara u browseru (to je korak "parking preusmerava kupca").
+
+Lažni parking za svaki webhook loguje jedan red i sirovo telo:
+
+```
+[2026-12-06 19:02:43.896] WEBHOOK SUCCESS order=ORD-E2E-A eventId=18f2… (potpis OK)
+{"eventId":"18f2…","eventType":"transaction.status",…,"status":"SUCCESS","amount":250.00,…}
+```
+
+Potpis proverava kao pravi parking (`docs/parking-psp-api.md`, "Provera potpisa"): HMAC-SHA256 nad `t + "." + sirovo telo`, `t` najviše 5 min od trenutnog vremena, poređenje u konstantnom vremenu. Pogrešan potpis daje `ODBIJEN 401: <razlog>`. Isti `eventId` primljen ponovo dobija oznaku `PONOVLJEN`. Stranice povratka (`/placanje/uspeh|neuspeh|greska`) pokazuju šta je stiglo u preusmerenju, a pored toga i status iz webhook-a, jedini kome parking veruje.
+
+## 7. Scenariji
+
+Test kartice (seed banke, CVV iz loga banke pri prvom pokretanju; zavisi od `BANK_CVK`):
+
+| Kartica | Važi do | Stanje |
+| --- | --- | --- |
+| Visa `4111 1111 1111 1111` | 12/29 | 100.000 RSD |
+| Mastercard `5555 5555 5555 4444` | 12/29 | 50.000 RSD |
+| Visa `4012 8888 8888 1881` | 12/29 | **100 RSD** (za nedovoljna sredstva) |
+
+Svaki scenario počinje sa `node scripts/e2e/psp.mjs init <ORD-…> <iznos>` i otvaranjem `paymentPageUrl`, osim ako piše drugačije. Status se uvek može proveriti sa `psp.mjs status <ORD-…>`.
+
+### a) Uspešno plaćanje → webhook SUCCESS sa ispravnim potpisom
+
+1. `psp.mjs init ORD-A 250.00` → `HTTP 201`, `status` `INITIATED`.
+2. Checkout pokazuje "Parking E2E d.o.o." i `250,00 RSD` sa odbrojavanjem (15 min). Klik na "Plaćanje platnom karticom".
+3. Forma banke (4201): Visa `4111…1111`, `12/29`, CVV iz loga, bilo koje ime → "Plati".
+
+**Očekivano:**
+- Forma: "Plaćanje je uspešno", odbrojavanje 3 s, pa preusmerenje.
+- Browser ide preko `localhost:8083/card/return` i `localhost:8080/checkout/{id}/return` na `localhost:8085/placanje/uspeh?merchantOrderId=ORD-A`, gde piše "Status iz webhook-a: SUCCESS".
+- Lažni parking: `WEBHOOK SUCCESS order=ORD-A … (potpis OK)`, u telu `amount` `250.00`, `paymentMethod` `CARD`, `globalTransactionId` i `acquirerTimestamp` popunjeni.
+- `psp.mjs status ORD-A` → `SUCCESS`, isti `globalTransactionId`.
+- Dodatna provera: ako u adresi `card/return?…&status=RESERVED` ručno upišeš `status=DECLINED` i otvoriš je, kupac i dalje završi na `/placanje/uspeh` (status iz URL-a se ignoriše).
+
+### b) Nedovoljno sredstava → FAILED
+
+1. `psp.mjs init ORD-B 250.00`, izaberi karticu.
+2. Visa `4012 8888 8888 1881` (stanje 100 RSD).
+
+**Očekivano:**
+- Forma: "Plaćanje je odbijeno. Proverite podatke kartice ili stanje na računu."
+- Kupac završi na `/placanje/neuspeh`.
+- Webhook `FAILED`, potpis OK, `globalTransactionId` popunjen (banka je dala ishod).
+
+### c) Kupac zatvori tab posle unosa kartice → webhook ipak stigne
+
+1. `psp.mjs init ORD-C 300.00`, izaberi karticu, unesi Visa `4111…1111`.
+2. Klikni "Plati" i **odmah zatvori tab** (pre preusmerenja od 3 s).
+
+**Očekivano:**
+- Lažni parking za 1–2 s dobija `WEBHOOK SUCCESS order=ORD-C (potpis OK)`, a red `POVRATAK KUPCA` za ORD-C se ne pojavljuje.
+- `psp.mjs status ORD-C` → `SUCCESS`.
+- Tok ne zavisi od browsera: banka šalje callback plugin-u, plugin proverava status upitom banci i javlja Core-u, Core šalje webhook.
+
+### d) Ponovljen init sa istim merchantOrderId → 200, ista transakcija
+
+1. `psp.mjs init ORD-D 250.00 RSD` → `HTTP 201`.
+2. Isto još jednom → `HTTP 200`, isti `pspTransactionId` i `paymentPageUrl`, `status` trenutni (npr. `SUCCESS` ako si u međuvremenu platio).
+3. `psp.mjs init ORD-D 300.00 RSD` → `HTTP 409` "Porudžbina sa ovim merchantOrderId već postoji sa drugim iznosom ili valutom".
+
+**Očekivano:** nijedan ponovljen poziv ne pravi novu transakciju ni webhook.
+
+### e) Istekla forma banke → EXPIRED
+
+Forma banke važi 15 min (`bank.payment.ttl`). Za brži test banku pokreni sa kraćim rokom:
+
+```bash
+cd acquirer-bank && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspring-boot.run.arguments=--bank.payment.ttl=1m
+```
+
+**e1. Kupac otvori formu posle isteka.**
+
+1. `psp.mjs init ORD-E1 120.00`, izaberi karticu, ne plaćaj.
+2. Sačekaj da odbrojavanje na formi istekne (forma sama pređe na "Rok za plaćanje je istekao"), pa osveži stranicu forme.
+
+**Očekivano:**
+- Osvežena forma: "Rok za plaćanje je istekao" i link za povratak.
+- Za 1–2 s webhook `EXPIRED`, `paymentMethod` `CARD`, `globalTransactionId` `null`.
+- Povratak vodi na `/placanje/neuspeh`.
+
+**e2. Kupac se više ne vrati.**
+
+1. `psp.mjs init ORD-E2 120.00`, izaberi karticu, zatvori tab.
+2. Čekaj.
+
+**Očekivano:** reconciler u card-plugin-u posle `card.reconciler.initiated-timeout` (17 min od izbora kartice) pita banku, banka kaže `EXPIRED`, i stiže webhook `EXPIRED`. Za brži test plugin pokreni sa `-Dspring-boot.run.arguments=--card.reconciler.initiated-timeout=2m`. Webhook tada stiže 2–3 min posle izbora kartice.
+
+**e3 (opciono). Kupac ne izabere način plaćanja.** Posle 15 min (`psp.transactions.selection-timeout`) transakcija prelazi u `EXPIRED`, a webhook ima `paymentMethod` `null`. Checkout prikaže poruku o isteku čim odbrojavanje dođe do nule.
+
+### f) card-plugin ugašen dok kupac bira karticu → 503, ponovni izbor radi kad se plugin vrati
+
+1. `psp.mjs init ORD-F 99.90`, otvori checkout.
+2. Ugasi card-plugin (`Ctrl+C`). Proveri da 8083 više ne sluša.
+3. Klikni "Plaćanje platnom karticom".
+
+**Očekivano posle klika:**
+- Checkout: "Servis za plaćanje trenutno nije dostupan, pokušajte ponovo", dugme ponovo aktivno.
+- `psp.mjs status ORD-F` → `INITIATED`, `paymentMethod` `null` (izbor je poništen).
+
+4. Pokreni card-plugin ponovo i klikni ponovo.
+
+**Očekivano:** forma banke se otvara, plaćanje i webhook teku kao u (a).
+
+### g) Lažni parking ugašen → webhook se ponavlja i stigne kad se upali
+
+1. Ugasi lažni parking (`Ctrl+C`).
+2. `psp.mjs init ORD-G 75.50` i plati kao u (a).
+3. U logu psp-backend-a prati pokušaje:
+   ```
+   Webhook <eventId> pokušaj 1 nije uspeo (greška u konekciji), sledeći za PT30S
+   Webhook <eventId> pokušaj 2 nije uspeo (greška u konekciji), sledeći za PT1M
+   ```
+4. Posle par minuta pokreni lažni parking ponovo.
+
+**Očekivano:**
+- Na sledećem zakazanom pokušaju lažni parking dobija `WEBHOOK SUCCESS order=ORD-G (potpis OK)`, sa istim `eventId` kao u logu PSP-a.
+- psp-backend loguje `Webhook <eventId> isporučen`.
+- Svaki pokušaj ima nov `t` i potpis, ali isto telo.
+- Raspored je 30 s, 1, 2, 4, 8, 16, 32 min, pa 3 × 1 h (11 pokušaja). Posle svih neuspeha isporuka je `FAILED` uz upozorenje u logu, a status je i dalje dostupan preko `psp.mjs status`.
+
+Varijanta bez gašenja: `PARKING_FAIL=503 node scripts/e2e/fake-parking.mjs` odgovara 503 na svaki webhook (svaki pokušaj se loguje kao `prijem #N`). Posle toga parking pokreni normalno.
+
+## Gde gledati kad nešto ne radi
+
+- Checkout ne nudi karticu: nema `PSP_CARD_PLUGIN_TOKEN`, CARD config (korak 5.4), ili je CARD pretplata neaktivna.
+- Izbor kartice daje 502 "Plaćanje ovim načinom trenutno nije moguće": plugin je odbio init, najčešće pogrešan `acquirerMerchantId` ili token. Transakcija je tada `ERROR`, pa treba nova porudžbina.
+- Forma banke prazna ili "Banka trenutno nije dostupna": browser ne veruje CA-u (korak 2), ili banka ne radi.
+- Webhook nikad ne stiže, a psp-backend loguje `nedozvoljena adresa`: psp-backend nije pokrenut sa profilom `dev`.
+- `ODBIJEN 401: potpis se ne poklapa`: tajna u `scripts/e2e/.env` nije poslednja rotirana.
