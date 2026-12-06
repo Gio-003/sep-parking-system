@@ -1,21 +1,31 @@
 package com.example.psp_backend.payment.webhook;
 
 import com.example.psp_backend.payment.webhook.WebhookTargetGuard.RejectedTargetException;
+import org.apache.hc.client5.http.DnsResolver;
+import org.apache.hc.client5.http.classic.methods.HttpPost;
+import org.apache.hc.client5.http.config.ConnectionConfig;
+import org.apache.hc.client5.http.config.RequestConfig;
+import org.apache.hc.client5.http.impl.classic.CloseableHttpClient;
+import org.apache.hc.client5.http.impl.classic.HttpClients;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManager;
+import org.apache.hc.client5.http.impl.io.PoolingHttpClientConnectionManagerBuilder;
+import org.apache.hc.client5.http.ssl.TlsSocketStrategy;
+import org.apache.hc.core5.http.ContentType;
+import org.apache.hc.core5.http.io.entity.ByteArrayEntity;
+import org.apache.hc.core5.http.protocol.HttpContext;
+import org.apache.hc.core5.util.Timeout;
 
 import javax.net.ssl.SNIHostName;
 import javax.net.ssl.SSLParameters;
 import javax.net.ssl.SSLSocket;
 import javax.net.ssl.SSLSocketFactory;
-import java.io.ByteArrayOutputStream;
+import java.io.Closeable;
 import java.io.IOException;
-import java.io.InputStream;
-import java.io.OutputStream;
+import java.io.InterruptedIOException;
 import java.net.InetAddress;
-import java.net.InetSocketAddress;
 import java.net.Socket;
-import java.net.SocketTimeoutException;
 import java.net.URI;
-import java.nio.charset.StandardCharsets;
+import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -25,15 +35,17 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Minimalan HTTP/1.1 POST za webhook, preko socket-a otvorenog ka adresi koju je vratio
- * {@link WebhookTargetGuard} (pinovan IP): ime hosta se razrešava tačno jednom, pri proveri.
- * Za https se TLS radi nad tom konekcijom sa SNI i proverom sertifikata za ime iz URL-a.
+ * HTTP POST za webhook preko Apache HttpClient 5, sa sopstvenim {@link DnsResolver}-om: on
+ * razrešava host kroz {@link WebhookTargetGuard} (ista SSRF provera kao pri čuvanju URL-a) i
+ * klijentu vraća samo proverene adrese, pa se konekcija otvara isključivo ka njima (pinovanje;
+ * DNS rebinding ne prolazi). Za https se TLS radi nad tom konekcijom sa SNI i proverom
+ * sertifikata za ime iz URL-a.
  * <p>
- * Ukupan rok ({@code timeout}) pokriva konekciju, TLS, slanje i čekanje statusne linije; po
- * isteku se socket zatvara (štiti i od servera koji odgovara bajt po bajt). Čita se samo
- * statusna linija; preusmerenja se ne prate.
+ * Preusmerenja se ne prate (3xx je neuspeh), automatska ponavljanja su isključena (raspored
+ * ponavljanja vodi dispečer), kolačići i sistemski proxy se ne koriste. Ukupan rok pokriva
+ * konekciju i čekanje odgovora; po isteku se zahtev prekida.
  */
-public class PinnedHttpSender {
+public class PinnedHttpSender implements Closeable {
 
     /** ishod slanja; {@code status} je -1 kad odgovor nije stigao */
     public record Response(int status, String error) {
@@ -42,123 +54,126 @@ public class PinnedHttpSender {
         }
     }
 
-    private static final int MAX_STATUS_LINE = 8 * 1024;
+    /** host koji guard ne dozvoljava; nosi razlog za lastResult */
+    static final class RejectedHostException extends UnknownHostException {
+        RejectedHostException(String reason) {
+            super(reason);
+        }
+    }
 
-    private final WebhookTargetGuard guard;
+    private static final ContentType JSON = ContentType.create("application/json");
+    private static final Timeout CONNECT_TIMEOUT = Timeout.ofSeconds(5);
+
     private final ScheduledExecutorService watchdog;
-    private final SSLSocketFactory tls;
+    private final PoolingHttpClientConnectionManager connections;
+    private final CloseableHttpClient client;
 
     public PinnedHttpSender(WebhookTargetGuard guard, ScheduledExecutorService watchdog, SSLSocketFactory tls) {
-        this.guard = guard;
+        this(guard, watchdog, tls, 100, 20);
+    }
+
+    /**
+     * @param maxPerRoute najviše konekcija ka jednom host:port; mora biti bar koliko i niti
+     *                    dispečera, da više klijenata na istom hostu ne čeka jedan drugog
+     */
+    public PinnedHttpSender(WebhookTargetGuard guard, ScheduledExecutorService watchdog, SSLSocketFactory tls,
+                            int maxTotal, int maxPerRoute) {
         this.watchdog = watchdog;
-        this.tls = tls;
+        this.connections = PoolingHttpClientConnectionManagerBuilder.create()
+                .setDnsResolver(new GuardedDnsResolver(guard))
+                .setTlsSocketStrategy(new HostnameVerifyingTls(tls))
+                .setDefaultConnectionConfig(ConnectionConfig.custom()
+                        .setConnectTimeout(CONNECT_TIMEOUT)
+                        .setTimeToLive(Timeout.ofMinutes(1))
+                        .build())
+                .setMaxConnTotal(maxTotal)
+                .setMaxConnPerRoute(maxPerRoute)
+                .build();
+        this.client = HttpClients.custom()
+                .setConnectionManager(connections)
+                .disableRedirectHandling()
+                .disableAutomaticRetries()
+                .disableCookieManagement()
+                .disableAuthCaching()
+                .setUserAgent("psp-webhook/1.0")
+                .build();
     }
 
     public Response post(URI uri, Map<String, String> headers, byte[] body, Duration timeout) {
-        InetAddress address;
-        try {
-            address = guard.resolve(uri);
-        } catch (RejectedTargetException e) {
-            return new Response(-1, e.getMessage());
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        if (!scheme.equals("http") && !scheme.equals("https")) {
+            return new Response(-1, "nedozvoljena šema");
         }
-        boolean https = "https".equals(uri.getScheme().toLowerCase(Locale.ROOT));
-        int port = uri.getPort() != -1 ? uri.getPort() : (https ? 443 : 80);
-        String host = uri.getHost();
-        String bareHost = host.startsWith("[") ? host.substring(1, host.length() - 1) : host;
-        long deadline = System.nanoTime() + timeout.toNanos();
-
-        Socket raw = new Socket();
-        ScheduledFuture<?> kill = watchdog.schedule(() -> closeQuietly(raw), timeout.toMillis(), TimeUnit.MILLISECONDS);
-        Socket socket = raw;
-        try {
-            raw.connect(new InetSocketAddress(address, port), (int) Math.max(1, timeout.toMillis()));
-            if (https) {
-                SSLSocket ssl = (SSLSocket) tls.createSocket(raw, bareHost, port, true);
-                SSLParameters params = ssl.getSSLParameters();
-                params.setEndpointIdentificationAlgorithm("HTTPS");
-                if (!isIpLiteral(bareHost)) {
-                    params.setServerNames(List.of(new SNIHostName(bareHost)));
-                }
-                ssl.setSSLParameters(params);
-                socket = ssl;
-                setReadTimeout(socket, deadline);
-                ssl.startHandshake();
-            }
-            OutputStream out = socket.getOutputStream();
-            out.write(requestHead(uri, host, port, https, headers, body.length));
-            out.write(body);
-            out.flush();
-            setReadTimeout(socket, deadline);
-            return new Response(readStatus(socket.getInputStream()), null);
-        } catch (IOException e) {
-            boolean timedOut = System.nanoTime() >= deadline || e instanceof SocketTimeoutException;
-            return new Response(-1, timedOut ? "timeout" : "greška u konekciji");
-        } catch (RuntimeException e) {
-            return new Response(-1, "neispravan odgovor");
-        } finally {
-            kill.cancel(false);
-            closeQuietly(socket);
-            closeQuietly(raw);
-        }
-    }
-
-    private static byte[] requestHead(URI uri, String host, int port, boolean https, Map<String, String> headers,
-                                      int length) {
-        String path = uri.getRawPath() == null || uri.getRawPath().isEmpty() ? "/" : uri.getRawPath();
-        if (uri.getRawQuery() != null) {
-            path += "?" + uri.getRawQuery();
-        }
-        boolean defaultPort = port == (https ? 443 : 80);
-        StringBuilder head = new StringBuilder()
-                .append("POST ").append(path).append(" HTTP/1.1\r\n")
-                .append("Host: ").append(host).append(defaultPort ? "" : ":" + port).append("\r\n")
-                .append("Content-Type: application/json\r\n")
-                .append("Content-Length: ").append(length).append("\r\n")
-                .append("User-Agent: psp-webhook/1.0\r\n")
-                .append("Connection: close\r\n");
+        HttpPost request = new HttpPost(uri);
         headers.forEach((name, value) -> {
             if (name.indexOf('\r') >= 0 || name.indexOf('\n') >= 0 || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
                 throw new IllegalArgumentException("Neispravno zaglavlje");
             }
-            head.append(name).append(": ").append(value).append("\r\n");
+            request.setHeader(name, value);
         });
-        return head.append("\r\n").toString().getBytes(StandardCharsets.US_ASCII);
-    }
+        request.setEntity(new ByteArrayEntity(body, JSON));
+        Timeout total = Timeout.of(timeout);
+        request.setConfig(RequestConfig.custom()
+                .setConnectionRequestTimeout(total)
+                .setResponseTimeout(total)
+                .build());
 
-    /** "HTTP/1.1 200 OK" → 200 */
-    private static int readStatus(InputStream in) throws IOException {
-        ByteArrayOutputStream line = new ByteArrayOutputStream();
-        int c;
-        while ((c = in.read()) != -1 && c != '\n') {
-            if (line.size() >= MAX_STATUS_LINE) {
-                throw new IOException("statusna linija predugačka");
-            }
-            line.write(c);
-        }
-        String[] parts = line.toString(StandardCharsets.US_ASCII).trim().split(" ", 3);
-        if (parts.length < 2 || !parts[0].startsWith("HTTP/1.") || parts[1].length() != 3) {
-            throw new IOException("neispravna statusna linija");
-        }
-        return Integer.parseInt(parts[1]);
-    }
-
-    private static void setReadTimeout(Socket socket, long deadline) throws IOException {
-        long remainingMs = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
-        if (remainingMs <= 0) {
-            throw new SocketTimeoutException("rok istekao");
-        }
-        socket.setSoTimeout((int) remainingMs);
-    }
-
-    private static boolean isIpLiteral(String host) {
-        return host.indexOf(':') >= 0 || host.matches("\\d{1,3}(\\.\\d{1,3}){3}");
-    }
-
-    private static void closeQuietly(Socket socket) {
+        long deadline = System.nanoTime() + timeout.toNanos();
+        ScheduledFuture<?> kill = watchdog.schedule(request::cancel, timeout.toMillis(), TimeUnit.MILLISECONDS);
         try {
-            socket.close();
-        } catch (IOException ignored) {
-            // zatvaranje posle greške ili isteka roka
+            return new Response(client.execute(request, response -> response.getCode()), null);
+        } catch (RejectedHostException e) {
+            return new Response(-1, e.getMessage());
+        } catch (InterruptedIOException e) {   // SocketTimeoutException, ConnectTimeoutException, prekid po roku
+            return new Response(-1, "timeout");
+        } catch (IOException e) {
+            return new Response(-1, System.nanoTime() >= deadline ? "timeout" : "greška u konekciji");
+        } catch (RuntimeException e) {
+            return new Response(-1, "neispravan odgovor");
+        } finally {
+            kill.cancel(false);
+        }
+    }
+
+    @Override
+    public void close() throws IOException {
+        client.close();
+    }
+
+    /** razrešavanje kroz SSRF proveru; vraća samo proverene adrese */
+    private record GuardedDnsResolver(WebhookTargetGuard guard) implements DnsResolver {
+
+        @Override
+        public InetAddress[] resolve(String host) throws UnknownHostException {
+            try {
+                return guard.resolveHost(host);
+            } catch (RejectedTargetException e) {
+                throw new RejectedHostException(e.getMessage());
+            }
+        }
+
+        @Override
+        public String resolveCanonicalHostname(String host) throws UnknownHostException {
+            return host;   // kanonsko ime se ne traži (nije potrebno, i bio bi dodatni DNS upit)
+        }
+    }
+
+    /** TLS nad već otvorenom (pinovanom) konekcijom: SNI i provera sertifikata za ime iz URL-a */
+    private record HostnameVerifyingTls(SSLSocketFactory factory) implements TlsSocketStrategy {
+
+        @Override
+        public SSLSocket upgrade(Socket socket, String target, int port, Object attachment, HttpContext context)
+                throws IOException {
+            String host = target.startsWith("[") ? target.substring(1, target.length() - 1) : target;
+            SSLSocket ssl = (SSLSocket) factory.createSocket(socket, host, port, true);
+            SSLParameters params = ssl.getSSLParameters();
+            params.setEndpointIdentificationAlgorithm("HTTPS");
+            if (host.indexOf(':') < 0 && !host.matches("\\d{1,3}(\\.\\d{1,3}){3}")) {
+                params.setServerNames(List.of(new SNIHostName(host)));
+            }
+            ssl.setSSLParameters(params);
+            ssl.startHandshake();
+            return ssl;
         }
     }
 }

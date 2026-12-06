@@ -8,6 +8,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import javax.net.ssl.SSLSocketFactory;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
@@ -84,7 +85,8 @@ public class WebhookDispatcher {
             t.setDaemon(true);
             return t;
         });
-        this.sender = new PinnedHttpSender(guard, watchdog, (SSLSocketFactory) SSLSocketFactory.getDefault());
+        this.sender = new PinnedHttpSender(guard, watchdog, (SSLSocketFactory) SSLSocketFactory.getDefault(),
+                Math.max(100, properties.poolSize()), Math.max(20, properties.poolSize()));
     }
 
     public String instanceId() {
@@ -218,5 +220,10 @@ public class WebhookDispatcher {
         pool.shutdown();
         pool.awaitTermination(properties.timeout().toMillis() + 1000, TimeUnit.MILLISECONDS);
         watchdog.shutdownNow();
+        try {
+            sender.close();
+        } catch (IOException e) {
+            log.debug("Zatvaranje HTTP klijenta za webhook", e);
+        }
     }
 }

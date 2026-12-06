@@ -63,6 +63,14 @@ public class WebhookTargetGuard {
         if (host == null || host.isEmpty()) {
             throw new RejectedTargetException("nema hosta");
         }
+        return resolveHost(host)[0];
+    }
+
+    /**
+     * Sve adrese hosta, ako su sve dozvoljene; inače izuzetak. HTTP klijent webhook-a se
+     * konektuje samo na adrese koje vrati ova metoda (pinovanje).
+     */
+    public InetAddress[] resolveHost(String host) throws RejectedTargetException {
         if (host.startsWith("[") && host.endsWith("]")) {
             host = host.substring(1, host.length() - 1);
         }
@@ -83,7 +91,7 @@ public class WebhookTargetGuard {
                 }
             }
         }
-        return addresses[0];
+        return addresses.clone();
     }
 
     static boolean isPublic(InetAddress address) {
