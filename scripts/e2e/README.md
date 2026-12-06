@@ -14,6 +14,8 @@ Ceo tok sa lažnim parkingom: parking → PSP (`psp-backend`) → `psp-checkout`
 
 Sve komande su iz korena repoa, osim ako piše drugačije.
 
+Isti test može i sa bankom, plugin-om i obe forme u Docker-u, a samo psp-backend i lažnim parkingom lokalno: vidi [odeljak 8](#8-varijanta-docker-servisi-za-kartice-u-docker-u-psp-backend-i-lažni-parking-lokalno).
+
 ## 1. Preduslovi
 
 - Java 17, Node 18 ili noviji (skripte koriste ugrađeni `fetch`), OpenSSL 3.2 ili noviji (Git za Windows ga ima).
@@ -223,6 +225,47 @@ cd acquirer-bank && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspri
 - Raspored je 30 s, 1, 2, 4, 8, 16, 32 min, pa 3 × 1 h (11 pokušaja). Posle svih neuspeha isporuka je `FAILED` uz upozorenje u logu, a status je i dalje dostupan preko `psp.mjs status`.
 
 Varijanta bez gašenja: `PARKING_FAIL=503 node scripts/e2e/fake-parking.mjs` odgovara 503 na svaki webhook (svaki pokušaj se loguje kao `prijem #N`). Posle toga parking pokreni normalno.
+
+## 8. Varijanta Docker: servisi za kartice u Docker-u, psp-backend i lažni parking lokalno
+
+`acquirer-bank`, `card-plugin`, `bank-payment-form`, `psp-checkout` i njihov Postgres rade iz `docker-compose.yml` (detalji u [docker/README.md](../../docker/README.md)). Lokalno rade samo `psp-backend` (8080) i lažni parking (8085). Portovi su isti kao gore, pa browser i skripte ne primećuju razliku.
+
+| Servis | Gde | Pokretanje |
+| --- | --- | --- |
+| `acquirer-bank`, `card-plugin`, obe forme, Postgres | Docker | `docker compose up -d --build --wait` |
+| `psp-backend` | lokalno | `cd psp-backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` |
+| lažni parking | lokalno | `node scripts/e2e/fake-parking.mjs` |
+
+**Razlike u pripremi u odnosu na korake 1–4:**
+
+- Lokalni PostgreSQL treba samo za `sep_db`. `bank_db` i `card_plugin_db` su u kontejneru (volume `pgdata`), odvojene od lokalnih.
+- Sertifikati: isti `certs/` (korak 2) i isti CA u trust store-u. Kontejneri ih čitaju read-only iz `certs/`. Na Linux-u pogledaj napomenu o vlasniku keystore-a u `docker/README.md`.
+- `.env`: umesto `acquirer-bank/.env` i `card-plugin/.env` popunjava se jedan `.env` u korenu (`cp .env.example .env`). `PSP_INTERNAL_TOKEN` u njemu mora biti **ista vrednost** kao `PSP_CARD_PLUGIN_TOKEN` u `psp-backend/.env`. `psp-backend/.env` i `scripts/e2e/.env` su isti kao u koraku 3.
+- CVV-ovi: u korenski `.env` pre **prvog** starta upiši `BANK_SPRING_PROFILES=docker,dev`, pa ih nađi sa `docker compose logs acquirer-bank | grep CVV`. Profil `dev` je samo za ručni test.
+
+**Redosled:**
+
+1. `docker compose up -d --build --wait` (prvi build traje nekoliko minuta; `--wait` se vraća kad su svi kontejneri healthy).
+2. psp-backend sa profilom `dev` (obavezan, kao u koraku 4).
+3. Podešavanje klijenta preko Swagger-a kao u koraku 5, pa lažni parking.
+
+**Kako saobraćaj ide:** psp-backend zove plugin na `http://localhost:8083/card` (objavljen port). Plugin javlja Core-u na `http://host.docker.internal:8080`, pa psp-backend mora da sluša na svim interfejsima (podrazumevano je tako). Ako Windows firewall pita za `java.exe`, dozvoli privatne mreže. Banka i plugin se međusobno zovu preko mTLS-a samo u docker mreži (`acquirer-bank:9082`, `card-plugin:9083`), pa ti portovi nisu na hostu.
+
+**Scenariji:** svi iz odeljka 7 rade isto. Razlike:
+
+| Scenario | Šta je drugačije |
+| --- | --- |
+| a, b, c, d, g | ništa |
+| e | kraći `bank.payment.ttl` i `card.reconciler.initiated-timeout` se ne mogu zadati kroz compose bez izmene `docker-compose.yml`. Sa podrazumevanim rokovima (15 i 17 min) scenario radi, samo sporije. Za brzu varijantu koristi lokalno pokretanje |
+| f | plugin se gasi sa `docker compose stop card-plugin` i vraća sa `docker compose up -d --wait card-plugin` |
+
+Logovi: `docker compose logs -f acquirer-bank card-plugin`. Gašenje: `docker compose down` (baze ostaju) ili `docker compose down -v` (novi seed i novi CVV-ovi u logu pri sledećem startu).
+
+Kad nešto ne radi u ovoj varijanti:
+
+- Plaćanje uspe u formi, ali status u PSP-u ostane `REDIRECTED` i webhook ne stiže: plugin ne može do Core-a. Proveri `docker compose logs card-plugin | grep Core`: "Core nije dostupan" znači da psp-backend ne radi ili ga firewall blokira, a "Core je odbio X-Internal-Token" da se `PSP_INTERNAL_TOKEN` i `PSP_CARD_PLUGIN_TOKEN` razlikuju. Kad se uzrok otkloni, reconciler plugina ponovo šalje status.
+- `docker compose up` odbija start sa `required variable … is missing a value`: ta vrednost fali u korenskom `.env`.
+- Kontejner banke ili plugina se ne podigne (`unhealthy` ili restart): `docker compose logs acquirer-bank`. Najčešće pogrešna lozinka keystore-a ili `certs/` nije na mestu (`CERTS_DIR`).
 
 ## Gde gledati kad nešto ne radi
 
