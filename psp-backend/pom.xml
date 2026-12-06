@@ -129,6 +129,13 @@
 			<artifactId>testcontainers-postgresql</artifactId>
 			<scope>test</scope>
 		</dependency>
+		<!-- WireMock glumi plugin-e (i parking u koraku webhook-a); standalone je shaded, pa se ne sudara sa Jetty/Jackson verzijama -->
+		<dependency>
+			<groupId>org.wiremock</groupId>
+			<artifactId>wiremock-standalone</artifactId>
+			<version>3.13.1</version>
+			<scope>test</scope>
+		</dependency>
 
 	</dependencies>
 
