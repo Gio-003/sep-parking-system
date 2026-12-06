@@ -53,6 +53,12 @@ public class PaymentExceptionHandler {
         return body(HttpStatus.BAD_REQUEST, "Neispravan zahtev", fields);
     }
 
+    @ExceptionHandler(InvalidFieldException.class)
+    ResponseEntity<ApiError> invalidField(InvalidFieldException ex) {
+        return body(HttpStatus.BAD_REQUEST, "Neispravan zahtev",
+                List.of(new ApiError.FieldError(ex.getField(), ex.getMessage())));
+    }
+
     @ExceptionHandler(HandlerMethodValidationException.class)
     ResponseEntity<ApiError> invalidParameters(HandlerMethodValidationException ex) {
         List<ApiError.FieldError> fields = ex.getParameterValidationResults().stream()

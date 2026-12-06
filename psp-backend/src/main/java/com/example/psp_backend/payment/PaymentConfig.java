@@ -1,6 +1,7 @@
 package com.example.psp_backend.payment;
 
 import com.example.psp_backend.payment.plugin.PspPluginProperties;
+import com.example.psp_backend.payment.transaction.TransactionProperties;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
@@ -14,7 +15,7 @@ import java.time.Duration;
  * postojeći paketi (login, admin, klijenti) se ne menjaju.
  */
 @Configuration
-@EnableConfigurationProperties(PspPluginProperties.class)
+@EnableConfigurationProperties({PspPluginProperties.class, TransactionProperties.class})
 public class PaymentConfig {
 
     /** UTC sat koji kuca u mikrosekundama, kao preciznost Postgres-a (testovi ga zamenjuju) */
