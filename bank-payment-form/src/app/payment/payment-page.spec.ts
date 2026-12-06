@@ -8,6 +8,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { CardPaymentResponse, PaymentForm } from './payment-api.service';
 import { PaymentPage } from './payment-page';
 import { Redirector } from './redirector';
+import { AppConfig } from '../config/app-config';
 
 registerLocaleData(localeSrLatn);
 
@@ -108,6 +109,7 @@ describe('PaymentPage', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    TestBed.inject(AppConfig).apply({ bankApiUrl: 'https://localhost:8082' });
   });
 
   afterEach(() => {
@@ -192,6 +194,16 @@ describe('PaymentPage', () => {
     fixture.destroy();
 
     failLoad(0, null);
+    expect(text('unavailable-message')).toBe('Banka trenutno nije dostupna');
+    expect(q('card-form')).toBeNull();
+  });
+
+  it('bez config.json prikazuje da banka nije dostupna i ne šalje zahtev', () => {
+    TestBed.inject(AppConfig).apply({});
+    create();
+    fixture.detectChanges();
+
+    http.expectNone(() => true);
     expect(text('unavailable-message')).toBe('Banka trenutno nije dostupna');
     expect(q('card-form')).toBeNull();
   });

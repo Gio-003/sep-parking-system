@@ -1,7 +1,7 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { Observable, throwError } from 'rxjs';
+import { AppConfig } from '../config/app-config';
 
 export type TransactionStatus = 'INITIATED' | 'REDIRECTED' | 'SUCCESS' | 'FAILED' | 'ERROR' | 'EXPIRED';
 
@@ -42,21 +42,43 @@ export interface PspApiError {
 @Injectable({ providedIn: 'root' })
 export class CheckoutApiService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${environment.pspApiUrl}/checkout`;
+  private readonly config = inject(AppConfig);
 
   get(id: string): Observable<CheckoutView> {
-    return this.http.get<CheckoutView>(`${this.baseUrl}/api/${encodeURIComponent(id)}`);
+    const base = this.baseUrl();
+    return base
+      ? this.http.get<CheckoutView>(`${base}/api/${encodeURIComponent(id)}`)
+      : notConfigured();
   }
 
   choose(id: string, code: string): Observable<MethodChoice> {
-    return this.http.post<MethodChoice>(
-      `${this.baseUrl}/api/${encodeURIComponent(id)}/methods/${encodeURIComponent(code)}`,
-      null,
-    );
+    const base = this.baseUrl();
+    return base
+      ? this.http.post<MethodChoice>(
+          `${base}/api/${encodeURIComponent(id)}/methods/${encodeURIComponent(code)}`,
+          null,
+        )
+      : notConfigured();
   }
 
-  /** Povratak na prodavca ide preko PSP-a: on bira success/failed/error URL prema statusu. */
-  returnUrl(id: string): string {
-    return `${this.baseUrl}/${encodeURIComponent(id)}/return`;
+  /**
+   * Povratak na prodavca ide preko PSP-a: on bira success/failed/error URL prema statusu.
+   * null bez config.json.
+   */
+  returnUrl(id: string): string | null {
+    const base = this.baseUrl();
+    return base ? `${base}/${encodeURIComponent(id)}/return` : null;
   }
+
+  private baseUrl(): string | null {
+    const api = this.config.pspApiUrl;
+    return api ? `${api}/checkout` : null;
+  }
+}
+
+/** Bez config.json: isto kao nedostupan PSP (status 0), bez slanja zahteva. */
+function notConfigured(): Observable<never> {
+  return throwError(
+    () => new HttpErrorResponse({ status: 0, statusText: 'Adresa PSP-a nije podešena (config.json)' }),
+  );
 }

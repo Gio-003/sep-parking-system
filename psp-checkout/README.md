@@ -11,7 +11,7 @@ npm test                                          # Karma/Jasmine
 npx ng test --watch=false --browsers=ChromeHeadless
 ```
 
-Potreban je pokrenut `psp-backend` na `http://localhost:8080` (adresa je u `src/environments/environment.ts`). CORS za `/checkout/api/**` dozvoljava origin izveden iz `psp.transactions.checkout-url`.
+Potreban je pokrenut `psp-backend` na `http://localhost:8080`. Adresa se čita pri startu iz `config.json` (`public/config.json`, `{"pspApiUrl": "…"}`), pa isti build radi sa bilo kojom adresom PSP-a. Bez ispravnog `config.json` stranica prikazuje "Servis za plaćanje trenutno nije dostupan" i ne šalje zahteve. CORS za `/checkout/api/**` dozvoljava origin izveden iz `psp.transactions.checkout-url`.
 
 ## Ponašanje
 

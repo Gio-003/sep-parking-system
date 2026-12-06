@@ -73,7 +73,7 @@ export class CheckoutPage {
     return `${String(minutes).padStart(2, '0')}:${String(seconds).padStart(2, '0')}`;
   });
 
-  protected readonly returnUrl: string;
+  protected readonly returnUrl: string | null;
   private readonly id: string;
   private expiryTimer: ReturnType<typeof setInterval> | null = null;
 

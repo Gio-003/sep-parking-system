@@ -8,6 +8,7 @@ import { ActivatedRoute, convertToParamMap } from '@angular/router';
 import { CheckoutView } from './checkout-api.service';
 import { CheckoutPage, MSG_EXPIRED, MSG_METHOD_FAILED, MSG_UNAVAILABLE } from './checkout-page';
 import { Redirector } from './redirector';
+import { AppConfig } from '../config/app-config';
 
 registerLocaleData(localeSrLatn);
 
@@ -105,6 +106,7 @@ describe('CheckoutPage', () => {
       ],
     });
     http = TestBed.inject(HttpTestingController);
+    TestBed.inject(AppConfig).apply({ pspApiUrl: 'http://localhost:8080' });
   });
 
   afterEach(() => {
@@ -388,6 +390,16 @@ describe('CheckoutPage', () => {
   it('greška mreže ili 5xx pri učitavanju: servis nije dostupan', () => {
     failLoad(0);
     expect(text('closed-message')).toBe('Servis za plaćanje trenutno nije dostupan');
+  });
+
+  it('bez config.json prikazuje da servis nije dostupan i ne šalje zahtev', () => {
+    TestBed.inject(AppConfig).apply({ pspApiUrl: 'javascript:alert(1)' });
+    create();
+    fixture.detectChanges();
+
+    http.expectNone(() => true);
+    expect(text('closed-message')).toBe('Servis za plaćanje trenutno nije dostupan');
+    expect(q('return-link')).toBeNull();
   });
 
   // --- bez skladištenja ---
