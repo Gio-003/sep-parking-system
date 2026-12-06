@@ -1,6 +1,7 @@
 package com.example.psp_backend.payment.checkout;
 
 import com.example.psp_backend.model.Client;
+import com.example.psp_backend.payment.support.PaymentFixture;
 import com.example.psp_backend.payment.support.PluginWireMock;
 import com.example.psp_backend.payment.transaction.EventSource;
 import com.example.psp_backend.payment.transaction.PspTransaction;
@@ -8,6 +9,9 @@ import com.example.psp_backend.payment.transaction.TransactionEvent;
 import com.example.psp_backend.payment.transaction.TransactionEventRepository;
 import com.example.psp_backend.payment.transaction.TransactionExpiryJob;
 import com.example.psp_backend.payment.transaction.TransactionStatus;
+import com.github.tomakehurst.wiremock.client.WireMock;
+import com.github.tomakehurst.wiremock.stubbing.Scenario;
+import com.github.tomakehurst.wiremock.verification.LoggedRequest;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -22,11 +26,11 @@ import org.springframework.test.web.servlet.ResultActions;
 import java.util.List;
 import java.util.UUID;
 
-import static com.example.psp_backend.payment.checkout.CheckoutFixture.ACQUIRER_MERCHANT_ID;
-import static com.example.psp_backend.payment.checkout.CheckoutFixture.FORM_URL;
-import static com.example.psp_backend.payment.checkout.CheckoutFixture.PAYMENT_ID;
-import static com.example.psp_backend.payment.checkout.CheckoutFixture.pluginBody;
-import static com.example.psp_backend.payment.checkout.CheckoutFixture.stubPluginOk;
+import static com.example.psp_backend.payment.support.PaymentFixture.ACQUIRER_MERCHANT_ID;
+import static com.example.psp_backend.payment.support.PaymentFixture.FORM_URL;
+import static com.example.psp_backend.payment.support.PaymentFixture.PAYMENT_ID;
+import static com.example.psp_backend.payment.support.PaymentFixture.pluginBody;
+import static com.example.psp_backend.payment.support.PaymentFixture.stubPluginOk;
 import static com.example.psp_backend.payment.support.PluginWireMock.SERVER;
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
@@ -56,7 +60,7 @@ class CheckoutApiTest {
     @Autowired
     private MockMvc mvc;
     @Autowired
-    private CheckoutFixture fixture;
+    private PaymentFixture fixture;
     @Autowired
     private TransactionEventRepository events;
     @Autowired
@@ -199,7 +203,7 @@ class CheckoutApiTest {
 
     @Test
     void pluginTrajnoOdbijeInitTransakcijaIdeUError() throws Exception {
-        SERVER.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/card/api/payments"))
+        SERVER.stubFor(WireMock.post(urlEqualTo("/card/api/payments"))
                 .willReturn(aResponse().withStatus(422).withHeader("Content-Type", "application/json")
                         .withBody("{\"message\":\"Banka ne poznaje prodavca\"}")));
 
@@ -225,7 +229,7 @@ class CheckoutApiTest {
     void privremenaGreskaPluginaPonistavaIzborIDozvoljavaPonovniPokusaj() throws Exception {
         for (int pluginStatus : new int[]{503, 500, 401, 404}) {
             SERVER.resetAll();
-            SERVER.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/card/api/payments"))
+            SERVER.stubFor(WireMock.post(urlEqualTo("/card/api/payments"))
                     .willReturn(aResponse().withStatus(pluginStatus)));
 
             choose(tx.getPspTransactionId(), "CARD")
@@ -244,7 +248,7 @@ class CheckoutApiTest {
 
     @Test
     void timeoutINeispravanOdgovorPluginaSuPrivremenaGreska() throws Exception {
-        SERVER.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/card/api/payments"))
+        SERVER.stubFor(WireMock.post(urlEqualTo("/card/api/payments"))
                 .willReturn(aResponse().withStatus(201).withFixedDelay(3000)
                         .withHeader("Content-Type", "application/json").withBody(pluginBody(tx.getPspTransactionId()))));
         choose(tx.getPspTransactionId(), "CARD").andExpect(status().isServiceUnavailable());
@@ -255,7 +259,7 @@ class CheckoutApiTest {
                 pluginBody(tx.getPspTransactionId()).replace(PAYMENT_ID, ""),
                 "nije json"}) {
             SERVER.resetAll();
-            SERVER.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlEqualTo("/card/api/payments"))
+            SERVER.stubFor(WireMock.post(urlEqualTo("/card/api/payments"))
                     .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json").withBody(bad)));
             choose(tx.getPspTransactionId(), "CARD").andExpect(status().isServiceUnavailable());
         }
@@ -330,5 +334,36 @@ class CheckoutApiTest {
                         .header("Access-Control-Request-Method", "PUT"))
                 .andExpect(status().isOk())
                 .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4200"));
+    }
+
+    @Test
+    void formaNapravljenaPosleTimeoutaSePrihvataKadKupacPonovoIzabereKarticu() throws Exception {
+        // 1. poziv: plugin napravi formu (201), ali Core ne dočeka odgovor (timeout 2 s)
+        SERVER.stubFor(WireMock.post(urlEqualTo("/card/api/payments"))
+                .inScenario("timeout").whenScenarioStateIs(Scenario.STARTED)
+                .willSetStateTo("forma-postoji")
+                .willReturn(aResponse().withStatus(201).withFixedDelay(3000)
+                        .withHeader("Content-Type", "application/json").withBody(pluginBody(tx.getPspTransactionId()))));
+        // 2. poziv: isti pspTransactionId, plugin idempotentno vraća istu formu (200)
+        SERVER.stubFor(WireMock.post(urlEqualTo("/card/api/payments"))
+                .inScenario("timeout").whenScenarioStateIs("forma-postoji")
+                .willReturn(aResponse().withStatus(200)
+                        .withHeader("Content-Type", "application/json").withBody(pluginBody(tx.getPspTransactionId()))));
+
+        choose(tx.getPspTransactionId(), "CARD").andExpect(status().isServiceUnavailable());
+        assertThat(fixture.reload(tx).getPaymentMethod()).isNull();
+
+        choose(tx.getPspTransactionId(), "CARD")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.paymentUrl").value(FORM_URL));
+
+        List<LoggedRequest> calls =
+                SERVER.findAll(postRequestedFor(urlEqualTo("/card/api/payments")));
+        assertThat(calls).hasSize(2);
+        assertThat(calls.get(0).getBodyAsString()).isEqualTo(calls.get(1).getBodyAsString());
+        PspTransaction saved = fixture.reload(tx);
+        assertThat(saved.getStatus()).isEqualTo(TransactionStatus.REDIRECTED);
+        assertThat(saved.getPaymentId()).isEqualTo(PAYMENT_ID);
+        assertThat(events(tx)).hasSize(2);
     }
 }

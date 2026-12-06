@@ -1,7 +1,9 @@
 package com.example.psp_backend.payment.transaction;
 
 import org.springframework.data.domain.Pageable;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -68,4 +70,22 @@ public interface PspTransactionRepository extends JpaRepository<PspTransaction, 
 
     @Query("select t.id from PspTransaction t where t.status = com.example.psp_backend.payment.transaction.TransactionStatus.INITIATED and t.expiresAt <= :now order by t.expiresAt")
     List<Long> findIdsToExpire(@Param("now") Instant now, Pageable page);
+
+    /** za prelaz u završni status po javljanju plugina: red se zaključava (SELECT … FOR UPDATE) */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select t from PspTransaction t where t.pspTransactionId = :id")
+    Optional<PspTransaction> findForUpdate(@Param("id") UUID pspTransactionId);
+
+    /** REDIRECTED bez ishoda duže od roka; prvo one koje Core najduže nije proveravao */
+    @Query("""
+            select t.id from PspTransaction t
+            where t.status = com.example.psp_backend.payment.transaction.TransactionStatus.REDIRECTED and t.updatedAt <= :cutoff
+              and (t.pluginCheckedAt is null or t.pluginCheckedAt <= :checkedBefore)
+            order by t.pluginCheckedAt asc nulls first, t.updatedAt asc""")
+    List<Long> findRedirectedToCheck(@Param("cutoff") Instant cutoff, @Param("checkedBefore") Instant checkedBefore,
+                                     Pageable page);
+
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query("update PspTransaction t set t.pluginCheckedAt = :now where t.id = :id")
+    int markPluginChecked(@Param("id") Long id, @Param("now") Instant now);
 }

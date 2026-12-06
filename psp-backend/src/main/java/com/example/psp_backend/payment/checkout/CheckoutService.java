@@ -21,6 +21,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Locale;
+import java.util.Optional;
 import java.util.UUID;
 
 /**
@@ -149,6 +150,15 @@ public class CheckoutService {
             throw new BusinessException(HttpStatus.CONFLICT, "Plaćanje je završeno");
         }
         return null;
+    }
+
+    /** za povratak kupca: transakcija sa prodavcem (posle lenjog isteka), ako postoji */
+    public Optional<PspTransaction> findForReturn(UUID id) {
+        try {
+            return Optional.of(load(id));
+        } catch (BusinessException e) {
+            return Optional.empty();
+        }
     }
 
     /** transakcija sa prodavcem; usput je proglasi isteklom ako je rok prošao */

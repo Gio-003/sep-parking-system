@@ -123,7 +123,7 @@ Mapiranje statusa banke na status za Core:
 | `409` | transakcija je već u drugom završnom statusu. Plugin to loguje i ne ponavlja. |
 | `404` | nepoznat `pspTransactionId` |
 
-Na 5xx ili timeout plugin ponavlja: 3 pokušaja, pauze 1 s pa 2 s. Posle toga Core može sam da pita plugin:
+Na 5xx ili timeout plugin ponavlja: 3 pokušaja, pauze 1 s pa 2 s. Posle toga Core sam pita plugin. Radi to za transakcije koje su u `REDIRECTED` duže od 20 min (`psp.transactions.redirected-check-after`), svaku najviše jednom u 5 min:
 
 `GET /card/api/payments/{pspTransactionId}` → `200 {pspTransactionId, status, paymentId, globalTransactionId, acquirerTimestamp}`, ili `404`. `status` je `INITIATED` (banka nije odgovorila na init), `PENDING`, `SUCCESS`, `FAILED`, `ERROR` ili `EXPIRED`. Ako plugin još nema ishod, pre odgovora pita banku; ako banka ne odgovori, vraća trenutni status.
 

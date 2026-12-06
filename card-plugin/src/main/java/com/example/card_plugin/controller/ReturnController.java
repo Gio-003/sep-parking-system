@@ -25,7 +25,7 @@ import java.util.UUID;
  * <p>
  * {@code status} iz URL-a se namerno ne čita (kupac može da ga izmeni). Ako ishod još nije
  * poznat, plugin pita banku i Core-u javlja status pre preusmerenja. Kupac uvek ide na Core
- * ({@code /api/v1/transactions/{id}/return}), koji ga preusmerava na URL prodavca prema statusu
+ * ({@code /checkout/{id}/return}, javna putanja Core-a), koji ga preusmerava na URL prodavca prema statusu
  * iz svoje baze. Ništa iz zahteva se ne vraća u odgovoru.
  */
 @Slf4j
@@ -85,7 +85,7 @@ public class ReturnController {
 
     private URI coreReturnUrl(UUID pspTransactionId) {
         return UriComponentsBuilder.fromUriString(coreProperties.publicUrl())
-                .path("/api/v1/transactions/{id}/return")
+                .path("/checkout/{id}/return")
                 .buildAndExpand(pspTransactionId)
                 .toUri();
     }

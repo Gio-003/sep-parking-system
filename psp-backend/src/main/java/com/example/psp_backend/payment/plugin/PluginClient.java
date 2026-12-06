@@ -15,6 +15,8 @@ import java.net.URI;
 import java.net.http.HttpClient;
 import java.time.Duration;
 import java.util.Locale;
+import java.util.Optional;
+import java.util.UUID;
 
 /**
  * Poziv plugina za init plaćanja, sa {@code X-Internal-Token}. Init je idempotentan po
@@ -131,6 +133,36 @@ public class PluginClient {
             return ("http".equals(uri.getScheme()) || "https".equals(uri.getScheme())) && uri.getHost() != null;
         } catch (IllegalArgumentException e) {
             return false;
+        }
+    }
+
+    /**
+     * Upit statusa plaćanja kod plugina (kad Core ne dobije (b)). Prazno ako plugin nije
+     * podešen, ne zna za plaćanje, ne odgovori ili vrati neispravno telo.
+     */
+    public Optional<PluginPaymentStatus> status(String code, UUID pspTransactionId) {
+        PspPluginProperties.Plugin plugin = plugins.plugins().get(code.toUpperCase(Locale.ROOT));
+        if (plugin == null || !plugin.hasToken()) {
+            return Optional.empty();
+        }
+        try {
+            PluginPaymentStatus response = rest.get()
+                    .uri(plugin.url() + "/api/payments/{id}", pspTransactionId)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .header(TOKEN_HEADER, plugin.token())
+                    .retrieve()
+                    .body(PluginPaymentStatus.class);
+            if (response == null || !pspTransactionId.equals(response.pspTransactionId()) || response.status() == null) {
+                log.error("Plugin {} je vratio neispravan status za {}", code, pspTransactionId);
+                return Optional.empty();
+            }
+            return Optional.of(response);
+        } catch (RestClientResponseException e) {
+            log.warn("Plugin {} je na upit statusa {} vratio {}", code, pspTransactionId, e.getStatusCode().value());
+            return Optional.empty();
+        } catch (RestClientException e) {
+            log.warn("Plugin {} nije dostupan za upit statusa {}: {}", code, pspTransactionId, e.getClass().getSimpleName());
+            return Optional.empty();
         }
     }
 }

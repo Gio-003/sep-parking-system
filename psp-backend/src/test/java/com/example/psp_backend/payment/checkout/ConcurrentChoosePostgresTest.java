@@ -1,6 +1,7 @@
 package com.example.psp_backend.payment.checkout;
 
 import com.example.psp_backend.payment.checkout.CheckoutService.Choice;
+import com.example.psp_backend.payment.support.PaymentFixture;
 import com.example.psp_backend.payment.support.PluginWireMock;
 import com.example.psp_backend.payment.transaction.PspTransaction;
 import com.example.psp_backend.payment.transaction.TransactionEventRepository;
@@ -22,8 +23,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import static com.example.psp_backend.payment.checkout.CheckoutFixture.FORM_URL;
-import static com.example.psp_backend.payment.checkout.CheckoutFixture.stubPluginOk;
+import static com.example.psp_backend.payment.support.PaymentFixture.FORM_URL;
+import static com.example.psp_backend.payment.support.PaymentFixture.stubPluginOk;
 import static com.example.psp_backend.payment.support.PluginWireMock.SERVER;
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -47,7 +48,7 @@ class ConcurrentChoosePostgresTest {
     }
 
     @Autowired
-    private CheckoutFixture fixture;
+    private PaymentFixture fixture;
     @Autowired
     private CheckoutService checkout;
     @Autowired

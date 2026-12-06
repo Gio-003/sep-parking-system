@@ -82,6 +82,10 @@ public class PspTransaction {
     @Column(name = "expires_at", nullable = false)
     private Instant expiresAt;
 
+    /** kada je Core poslednji put sam pitao plugin za status (PluginStatusReconciler) */
+    @Column(name = "plugin_checked_at")
+    private Instant pluginCheckedAt;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 

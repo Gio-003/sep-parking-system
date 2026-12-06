@@ -37,7 +37,7 @@ class ReturnApiTest extends ApiTestBase {
         customerReturn(p.getPaymentId().toString(), "RESERVED")
                 .andExpect(status().isFound())
                 .andExpect(header().string("Location",
-                        "http://psp.test/api/v1/transactions/" + p.getPspTransactionId() + "/return"));
+                        "http://psp.test/checkout/" + p.getPspTransactionId() + "/return"));
 
         CardPayment stored = repository.findById(p.getId()).orElseThrow();
         assertThat(stored.getStatus()).isEqualTo(CardPaymentStatus.FAILED);
