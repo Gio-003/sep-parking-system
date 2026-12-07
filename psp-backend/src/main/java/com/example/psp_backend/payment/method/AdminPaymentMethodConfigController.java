@@ -1,0 +1,38 @@
+package com.example.psp_backend.payment.method;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
+import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** Podešavanja načina plaćanja po klijentu; samo super admin (JWT dashboard-a). */
+@RestController
+@RequestMapping("/api/admin/clients/{merchantId}/payment-methods")
+@PreAuthorize("hasRole('SUPER_ADMIN')")
+@Tag(name = "Podešavanja načina plaćanja (admin)")
+public class AdminPaymentMethodConfigController {
+
+    private final PaymentMethodConfigService service;
+
+    public AdminPaymentMethodConfigController(PaymentMethodConfigService service) {
+        this.service = service;
+    }
+
+    @PutMapping("/CARD/config")
+    @Operation(summary = "Bankin MERCHANT_ID klijenta za plaćanje karticom")
+    CardMethodConfig setCard(@PathVariable String merchantId, @Valid @RequestBody CardMethodConfig config) {
+        return service.setCardConfig(merchantId, config);
+    }
+
+    @GetMapping("/CARD/config")
+    @Operation(summary = "Trenutna CARD podešavanja klijenta (404 dok nisu uneta)")
+    CardMethodConfig getCard(@PathVariable String merchantId) {
+        return service.getCardConfig(merchantId);
+    }
+}

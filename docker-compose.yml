@@ -1,0 +1,120 @@
+# Plaćanje karticom u Docker-u: acquirer-bank, card-plugin, bank-payment-form, psp-checkout i
+# njihov PostgreSQL. PSP Core (psp-backend) za sada radi lokalno na :8080. Uputstvo: docker/README.md.
+#
+#   cp .env.example .env              # popuni tajne (.env se ne commituje)
+#   scripts/mtls/generate-certs.sh    # certs/ (montira se read-only, nikad ne ulazi u image)
+#   docker compose up -d --build
+#
+# Objavljeno na host: 8082 (forma banke, HTTPS), 8083 (plugin: Core i povratak kupca), 4201, 4202.
+# mTLS portovi 9082 i 9083, baza i health portovi su samo u docker mreži / u kontejneru.
+
+name: sep-parking
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?postavi POSTGRES_PASSWORD u .env}
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:?postavi BANK_DB_PASSWORD u .env}
+      CARD_DB_PASSWORD: ${CARD_DB_PASSWORD:?postavi CARD_DB_PASSWORD u .env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # pokreće se samo nad praznim volume-om (docker compose down -v briše podatke)
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    # port se ne objavljuje: baza je samo za servise u mreži (lokalni PostgreSQL ionako drži 5432)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  acquirer-bank:
+    build: ./acquirer-bank
+    image: sep-parking/acquirer-bank:local
+    environment:
+      # docker,dev SAMO za ručni test: seed pri prvom startu ispisuje CVV-ove test kartica u log
+      SPRING_PROFILES_ACTIVE: ${BANK_SPRING_PROFILES:-docker}
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:?}
+      BANK_PAN_HMAC_KEY: ${BANK_PAN_HMAC_KEY:?postavi BANK_PAN_HMAC_KEY u .env}
+      BANK_CVK: ${BANK_CVK:?postavi BANK_CVK u .env}
+      BANK_TLS_KEYSTORE_PASSWORD: ${BANK_TLS_KEYSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+      BANK_TLS_TRUSTSTORE_PASSWORD: ${BANK_TLS_TRUSTSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "8082:8082"          # HTTPS forma (browser); 9082 (mTLS, /bank/api/**) samo u mreži
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8091/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
+  card-plugin:
+    build: ./card-plugin
+    image: sep-parking/card-plugin:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      CARD_DB_PASSWORD: ${CARD_DB_PASSWORD:?}
+      PSP_INTERNAL_TOKEN: ${PSP_INTERNAL_TOKEN:?postavi PSP_INTERNAL_TOKEN u .env (isti kao PSP_CARD_PLUGIN_TOKEN Core-a)}
+      CARD_TLS_KEYSTORE_PASSWORD: ${CARD_TLS_KEYSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+      CARD_TLS_TRUSTSTORE_PASSWORD: ${CARD_TLS_TRUSTSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "8083:8083"          # Core (/card/api/**) i povratak kupca; 9083 (mTLS callback banke) samo u mreži
+    extra_hosts:
+      # Core radi lokalno na hostu; na Linux-u host.docker.internal ne postoji bez ovoga
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8093/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
+  bank-payment-form:
+    build: ./bank-payment-form
+    image: sep-parking/bank-payment-form:local
+    environment:
+      API_URL: https://localhost:8082      # adresa banke kako je vidi browser kupca
+    ports:
+      - "4201:8080"
+    depends_on:
+      acquirer-bank:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  psp-checkout:
+    build: ./psp-checkout
+    image: sep-parking/psp-checkout:local
+    environment:
+      API_URL: http://localhost:8080       # PSP Core kako ga vidi browser kupca (Core radi lokalno)
+    ports:
+      - "4202:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # --- Mesto za servise kolega (ne dodaje se u ovom koraku) ---
+  # psp-backend:    PSP Core (sep_db). Kad pređe ovde: card-plugin dobija CARD_CORE_URL=http://psp-backend:8080
+  #                 (pa extra_hosts više ne treba), a Core PSP_CARD_PLUGIN_URL=http://card-plugin:8083/card.
+  #                 Browser i dalje ide na localhost (psp-checkout API_URL, CARD_CORE_PUBLIC_URL).
+  # psp-dashboard:  Angular dashboard (4200), po uzoru na psp-checkout (nginx + config.json).
+  # parking:        parking backend i frontend (parking_db).
+  # Baze sep_db i parking_db: posebna init skripta u docker/postgres/init (svoj korisnik po servisu).
+
+volumes:
+  pgdata:

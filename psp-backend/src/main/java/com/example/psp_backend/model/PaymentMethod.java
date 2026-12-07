@@ -26,6 +26,11 @@ public class PaymentMethod {
     @Builder.Default
     @Column(nullable = false)
     private boolean available = true;
+
+    // adresa plugin-a za ovu metodu (npr. http://localhost:8083/card); upisuje je
+    // payment.plugin.PluginUrlSynchronizer iz psp.plugins.<kod>.url pri startu
+    @Column(name = "plugin_url", length = 500)
+    private String pluginUrl;
 }
 
 

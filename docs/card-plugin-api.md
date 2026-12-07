@@ -27,7 +27,7 @@ Ovo je predlog studenta 2. Tačke koje student 1 treba da potvrdi su na kraju, u
 | `POST /card/callbacks/bank` | acquirer-bank | callback banke (`bank.psp.callback-url`); samo na mTLS portu 9083 |
 | `GET /card/return` | browser kupca | (c) povratak posle forme banke (`bank.psp.return-url`) |
 | `POST {coreUrl}/api/internal/transactions/{pspTransactionId}/status` | card-plugin | (b) javljanje statusa Core-u |
-| `GET {coreUrl}/api/v1/transactions/{pspTransactionId}/return` | browser kupca | (c) Core preusmerava kupca na URL prodavca |
+| `GET {coreUrl}/checkout/{pspTransactionId}/return` | browser kupca | (c) Core preusmerava kupca na URL prodavca |
 
 ## Autentifikacija servis ↔ servis
 
@@ -44,7 +44,7 @@ Plugin ↔ banka: **mTLS** (interni CA iz `scripts/mtls/generate-certs.sh`). TLS
 
 Plugin 8083 (Core i browser) i banka 8082 (forma, HTTPS bez klijentskog sertifikata) ne traže klijentski sertifikat. Putanja na pogrešnom portu dobija 404. Na mTLS portu se pored lanca proveravaju i CN i `nameConstraints` CA-a, jer ih JDK za root CA sam ne primenjuje. Callback je i sa mTLS-om samo okidač: status se uvek potvrđuje upitom banci. Detalji su u [acquirer-bank/README.md](../acquirer-bank/README.md#tls-i-mtls) i [card-plugin/README.md](../card-plugin/README.md#mtls-sa-bankom).
 
-`GET /card/return` i `GET /api/v1/transactions/{id}/return` su javni, jer ih otvara browser kupca. Zato iz njih ne izlazi ništa osim preusmerenja.
+`GET /card/return` i `GET /checkout/{id}/return` (Core) su javni, jer ih otvara browser kupca. Zato iz njih ne izlazi ništa osim preusmerenja.
 
 ## Registracija u Core-u
 
@@ -123,7 +123,7 @@ Mapiranje statusa banke na status za Core:
 | `409` | transakcija je već u drugom završnom statusu. Plugin to loguje i ne ponavlja. |
 | `404` | nepoznat `pspTransactionId` |
 
-Na 5xx ili timeout plugin ponavlja: 3 pokušaja, pauze 1 s pa 2 s. Posle toga Core može sam da pita plugin:
+Na 5xx ili timeout plugin ponavlja: 3 pokušaja, pauze 1 s pa 2 s. Posle toga Core sam pita plugin. Radi to za transakcije koje su u `REDIRECTED` duže od 20 min (`psp.transactions.redirected-check-after`), svaku najviše jednom u 5 min:
 
 `GET /card/api/payments/{pspTransactionId}` → `200 {pspTransactionId, status, paymentId, globalTransactionId, acquirerTimestamp}`, ili `404`. `status` je `INITIATED` (banka nije odgovorila na init), `PENDING`, `SUCCESS`, `FAILED`, `ERROR` ili `EXPIRED`. Ako plugin još nema ishod, pre odgovora pita banku; ako banka ne odgovori, vraća trenutni status.
 
@@ -133,7 +133,7 @@ Ako ni (b) ni ovaj upit ne uspeju, plugin ima reconciler (na 30 s): pita banku z
 
 1. Forma banke preusmerava kupca na `GET /card/return?paymentId=…&status=…`. **Plugin ignoriše `status` iz URL-a**, jer ga kupac može izmeniti.
 2. Plugin nalazi transakciju po `paymentId`. Ako callback banke još nije stigao, sinhrono pita banku (`GET /bank/api/transactions`). Ako banka ima ishod, plugin ga čuva i javlja Core-u kroz (b) **pre** preusmerenja.
-3. Plugin vraća `302` na `{coreUrl}/api/v1/transactions/{pspTransactionId}/return`. Status ne prosleđuje.
+3. Plugin vraća `302` na `{coreUrl}/checkout/{pspTransactionId}/return`. Status ne prosleđuje.
 4. Core čita status iz svoje baze i vraća `302` na URL klijenta:
 
 | Status u Core-u | Preusmerenje |
@@ -141,9 +141,9 @@ Ako ni (b) ni ovaj upit ne uspeju, plugin ima reconciler (na 30 s): pita banku z
 | `SUCCESS` | `successUrl?merchantOrderId=…` |
 | `FAILED`, `EXPIRED` | `failedUrl?merchantOrderId=…` |
 | `ERROR` | `errorUrl?merchantOrderId=…` |
-| još nepoznat | **predlog:** `successUrl?merchantOrderId=…&status=pending` (vidi "Kolega potvrđuje") |
+| još nepoznat | `successUrl?merchantOrderId=…&status=pending` |
 
-Preusmerenje je samo za prikaz poruke kupcu. Parking sesiju aktivira isključivo webhook PSP-a. Ako je status `pending`, parking prikazuje "plaćanje se obrađuje" i čeka webhook ili pita PSP (`GET /api/v1/transactions/{merchantOrderId}`).
+Preusmerenje je samo za prikaz poruke kupcu. Parking sesiju aktivira isključivo webhook PSP-a. Ako je status `pending`, parking prikazuje "plaćanje se obrađuje" i čeka webhook ili pita PSP (`GET /api/v1/transactions?merchantOrderId=…`, vidi [parking-psp-api.md](parking-psp-api.md)).
 
 Nepoznat `paymentId` na `/card/return`: plugin vraća jednostavnu stranicu sa porukom "Plaćanje nije pronađeno", bez preusmerenja.
 
@@ -164,9 +164,9 @@ Nepoznat `paymentId` na `/card/return`: plugin vraća jednostavnu stranicu sa po
 2. Plugin generiše `stan` i `pspTimestamp`, a Core ih samo čuva.
 3. `pspTransactionId` je UUID iz Core-a i ključ idempotencije za init.
 4. `X-Internal-Token` + `ROLE_PLUGIN` za KT1, mTLS za KO (Core mora da doda filter, jer je `/api/**` `permitAll`).
-5. Putanje na Core-u: `POST /api/internal/transactions/{id}/status` i javni `GET /api/v1/transactions/{id}/return`.
+5. Putanje na Core-u: `POST /api/internal/transactions/{id}/status` i javni `GET /checkout/{id}/return`. Ranije je predlog bio `/api/v1/transactions/{id}/return`, ali na `/api/v1/**` Core traži API ključ prodavca, pa je povratak premešten pod `/checkout`.
 6. Statusi `SUCCESS`/`FAILED`/`ERROR`/`EXPIRED` i to da `EXPIRED` vodi na `failedUrl`.
-7. **Predlog, nije konačno:** ako status na povratku još nije poznat, Core vraća kupca na `successUrl?merchantOrderId=…&status=pending`, a parking čeka webhook ili pita PSP. To je redak slučaj, jer forma banke čeka 3 s pre preusmerenja, a banka šalje callback odmah posle commita.
+7. Ako status na povratku još nije poznat, Core vraća kupca na `successUrl?merchantOrderId=…&status=pending`, a parking čeka webhook ili pita PSP. To je redak slučaj, jer forma banke čeka 3 s pre preusmerenja, a banka šalje callback odmah posle commita.
 8. Format grešaka: Core dodaje handler za `BusinessException` sa istim `ApiError` oblikom (ili bar `server.error.include-message=always`).
 
 ## Nalazi u psp-backend

@@ -1,7 +1,7 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
-import { Observable } from 'rxjs';
-import { environment } from '../../environments/environment';
+import { Observable, throwError } from 'rxjs';
+import { AppConfig } from '../config/app-config';
 
 /** Odgovor GET /bank/pay/{paymentId}. */
 export interface PaymentForm {
@@ -45,16 +45,27 @@ export interface BankApiError {
 @Injectable({ providedIn: 'root' })
 export class PaymentApiService {
   private readonly http = inject(HttpClient);
-  private readonly baseUrl = `${environment.bankApiUrl}/bank/pay`;
+  private readonly config = inject(AppConfig);
 
   getForm(paymentId: string): Observable<PaymentForm> {
-    return this.http.get<PaymentForm>(`${this.baseUrl}/${encodeURIComponent(paymentId)}`);
+    const url = this.url(paymentId);
+    return url ? this.http.get<PaymentForm>(url) : notConfigured();
   }
 
   pay(paymentId: string, card: CardPaymentRequest): Observable<CardPaymentResponse> {
-    return this.http.post<CardPaymentResponse>(
-      `${this.baseUrl}/${encodeURIComponent(paymentId)}`,
-      card,
-    );
+    const url = this.url(paymentId);
+    return url ? this.http.post<CardPaymentResponse>(url, card) : notConfigured();
   }
+
+  private url(paymentId: string): string | null {
+    const base = this.config.bankApiUrl;
+    return base ? `${base}/bank/pay/${encodeURIComponent(paymentId)}` : null;
+  }
+}
+
+/** Bez config.json: isto kao nedostupna banka (status 0), bez slanja zahteva. */
+function notConfigured(): Observable<never> {
+  return throwError(
+    () => new HttpErrorResponse({ status: 0, statusText: 'Adresa banke nije podešena (config.json)' }),
+  );
 }

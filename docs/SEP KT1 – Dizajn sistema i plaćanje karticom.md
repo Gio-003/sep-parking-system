@@ -70,17 +70,17 @@ Neuspešno, isteklo ili otkazano plaćanje vodi ParkingOrder u FAILED ili EXPIRE
 
 ## API ugovori
 
-Predlog: MERCHANT\_ID i API\_KEY idu u zaglavljima svakog zahteva, a SUCCESS/FAILED/ERROR URL-ove i webhook URL PSP čuva uz klijenta (dogovoreno pri registraciji). Tako svaki zahtev nosi samo ono što se menja po kupovini (tačka 1a i 1b specifikacije).
+MERCHANT_ID i API_KEY idu u zaglavljima svakog zahteva, a SUCCESS/FAILED/ERROR URL-ove PSP čuva uz klijenta (unose se pri registraciji). Webhook URL i tajnu za potpis klijent podešava sam u PSP dashboard-u. Tako svaki zahtev nosi samo ono što se menja po kupovini (tačka 1a i 1b specifikacije). Detaljni ugovori: [parking-psp-api.md](parking-psp-api.md) (parking ↔ PSP) i [card-plugin-api.md](card-plugin-api.md) (PSP ↔ card plugin).
 
 | # | Poziv | Smer | Telo (bitna polja) | Odgovor |
 | --- | --- | --- | --- | --- |
-| 1 | `POST /api/v1/transactions` | Parking → PSP | amount, currency, merchantOrderId, merchantTimestamp; zaglavlja X-Merchant-Id, X-Api-Key, Idempotency-Key | pspTransactionId, redirectUrl (stranica za izbor načina plaćanja) |
-| 2 | `POST /plugins/card/init` | PSP core → card plugin | pspTransactionId, amount, currency | paymentUrl |
+| 1 | `POST /api/v1/transactions` | Parking → PSP | amount, currency, merchantOrderId, merchantTimestamp; zaglavlja X-Merchant-Id, X-Api-Key; idempotentno po merchantId + merchantOrderId | pspTransactionId, paymentPageUrl (stranica za izbor načina plaćanja, `psp-checkout`), expiresAt |
+| 2 | `POST /card/api/payments` | PSP core → card plugin | pspTransactionId, amount, currency, config.acquirerMerchantId; X-Internal-Token | paymentUrl, paymentId, stan, pspTimestamp |
 | 3 | `POST /bank/api/payment-requests` | Card plugin → Acquirer | MERCHANT\_ID (bankin), AMOUNT, CURRENCY, STAN, PSP\_TIMESTAMP; mTLS (sertifikat PSP-a) | PAYMENT\_ID, PAYMENT\_URL |
-| 4 | `GET /bank/pay/{paymentId}` + `POST /bank/pay/{paymentId}` | Kupac → Acquirer | PAN, SECURITY\_CODE, CARD\_HOLDER\_NAME, EXPIRY | redirect nazad na PSP |
-| 5 | `POST /psp/callbacks/bank` | Acquirer → PSP | STAN, PAYMENT\_ID, status, GLOBAL\_TRANSACTION\_ID, ACQUIRER\_TIMESTAMP; mTLS (sertifikat banke) | 200 OK |
-| 6 | `POST {webhookUrl}` | PSP → Parking | merchantOrderId, pspTransactionId, status, globalTransactionId; HMAC potpis | 200 OK (PSP ponavlja dok ne dobije) |
-| 7 | `GET /api/v1/transactions/{merchantOrderId}` | Parking → PSP | — | trenutni status (za proveru kad webhook kasni) |
+| 4 | `GET /bank/pay/{paymentId}` + `POST /bank/pay/{paymentId}` | Kupac → Acquirer | PAN, SECURITY\_CODE, CARD\_HOLDER\_NAME, EXPIRY | redirect na card plugin (`/card/return`), pa na PSP (`/checkout/{id}/return`) i URL prodavca |
+| 5 | `POST /card/callbacks/bank` | Acquirer → card plugin | STAN, PAYMENT\_ID, status, GLOBAL\_TRANSACTION\_ID, ACQUIRER\_TIMESTAMP; mTLS (sertifikat banke) | 200 OK |
+| 6 | `POST {webhookUrl}` | PSP → Parking | eventId, merchantOrderId, pspTransactionId, status, amount, currency, globalTransactionId; HMAC-SHA256 potpis (`X-PSP-Signature`) | 2xx (PSP ponavlja do 10 puta, oko 4 h) |
+| 7 | `GET /api/v1/transactions?merchantOrderId=…` (ili `?globalTransactionId=…`) | Parking → PSP | — | trenutni status (za proveru kad webhook kasni) |
 | 8 | `GET /bank/api/transactions?merchantId&stan&pspTimestamp` | PSP → Acquirer | — | status kod banke (kad PSP ne dobije callback) |
 
 Pravila koja važe za sve pozive:
