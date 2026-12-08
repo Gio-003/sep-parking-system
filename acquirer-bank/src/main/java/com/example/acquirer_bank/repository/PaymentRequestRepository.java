@@ -16,6 +16,8 @@ public interface PaymentRequestRepository extends JpaRepository<PaymentRequest, 
 
     Optional<PaymentRequest> findByPaymentId(UUID paymentId);
 
+    Optional<PaymentRequest> findByQrReference(String qrReference);
+
     Optional<PaymentRequest> findByMerchantIdAndStanAndPspTimestamp(
             String merchantId, String stan, Instant pspTimestamp);
 

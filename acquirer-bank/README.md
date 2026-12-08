@@ -200,3 +200,25 @@ Putanje card-plugin-a su opisane u [docs/card-plugin-api.md](../docs/card-plugin
 - **H2** (bez baze i Dockera): jedinični testovi (Luhn, `MM/YY`, kriptografija) i API testovi `PaymentRequestApiTest` i `PaymentFormApiTest` (MockMvc, pomerljiv sat, mock callback-a).
 - **PostgreSQL preko Testcontainers-a** (potreban pokrenut Docker): `AccountReservationTest` i `CardPaymentPostgresTest` (paralelni POST-ovi na istu formu, nedovoljna sredstva, paralelna plaćanja sa istog računa). **Bez Dockera se ovi testovi preskaču, ne padaju.**
 - **mTLS** (bez Dockera i bez fajlova sa diska): `TestPki` pravi sertifikate u memoriji (BouncyCastle). `BankMtlsTest` podiže pravi Tomcat sa oba porta. Proverava da prolazi samo sertifikat plugina, a da se odbijaju poziv bez sertifikata, sertifikat drugog CA-a, sertifikat našeg CA-a za ime van `nameConstraints`, nedozvoljen CN i putanje na pogrešnom portu (i sa `/../`). `PspCallbackClientMtlsTest` (WireMock sa HTTPS-om i obaveznim klijentskim sertifikatom) i `CaNameConstraintsTest` pokrivaju callback i proveru imena.
+
+## Plaćanje IPS QR kodom i mobilna aplikacija
+
+Ceo tok: [docs/qr-placanje.md](../docs/qr-placanje.md). QR koristi isti `PaymentRequest` kao kartica: isti MERCHANT_ID + STAN + PSP_TIMESTAMP, rok, jedan pokušaj i atomska rezervacija. Razlikuje se samo način plaćanja (`method = QR`).
+
+| Putanja | Port | Ko zove | Opis |
+| --- | --- | --- | --- |
+| `POST /bank/api/qr-payment-requests` | 9082 (mTLS, CN `qr-plugin`) | qr-plugin | novi QR zahtev; iznos u RSD i poziv na broj se utvrđuju odmah |
+| `GET /bank/qr/{paymentId}` | 8082 | stranica sa QR kodom | sadržaj i slika IPS QR koda, status, povratak na qr-plugin |
+| `POST /bank/mobile/login` | 8082 | bank-mobile | prijava klijenta banke (BCrypt, JWT 30 min, 5 pokušaja u minuti) |
+| `GET /bank/mobile/account` | 8082 | bank-mobile | račun prijavljenog klijenta |
+| `POST /bank/mobile/qr/preview` | 8082 | bank-mobile | skenirani kod: IPS provera + poklapanje sa zahtevom (račun primaoca, iznos, rok) |
+| `POST /bank/mobile/qr/pay` | 8082 | bank-mobile | plaćanje sa računa prijavljenog klijenta, jedan pokušaj |
+
+- **IPS QR** (`common/ips/IpsQr`): generator i validator po NBS formatu.
+  - Oznake K, V, C, R, N, I, P, SF, S, RO, u propisanom redosledu.
+  - Račun ima 18 cifara (MOD 97), iznos je samo RSD sa decimalnim zarezom, a šifra plaćanja počinje sa 1 ili 2.
+  - Poziv na broj je po modelu 97, sa kontrolnim brojem.
+  - Kod koji banka generiše prolazi NBS validator (`https://nbs.rs/QRcode/api/qr/v1/validate`, odgovor `OK`).
+- **Kurs:** srednji kurs NBS sa javnog API-ja (`bank.exchange.nbs.*`, keš 1 h). Ako API nije dostupan, koristi se tabela `bank.exchange.rates.*`. Isti kurs važi i za karticu.
+- **Klijenti mobilne aplikacije** (`BankUser`) su vezani za račune kupaca. U profilu `dev` ih pravi `MobileUserSeeder` (`petar`, `jelena`, `marko`, lozinka `bank.mobile.seed-password`, podrazumevano `Banka123`). JWT tajna je `BANK_MOBILE_JWT_SECRET`; bez nje (i bez profila `dev`) prijava vraća 503.
+- **Bez callback-a:** banka za QR ne šalje callback. qr-plugin ishod saznaje upitom `GET /bank/api/transactions`.

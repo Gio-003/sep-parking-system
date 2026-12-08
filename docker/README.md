@@ -80,6 +80,16 @@ nginx kontejneri proveravaju da li služe `config.json`.
 - mTLS portovi, baza i health nisu objavljeni na host.
 - nginx šalje CSP (`script-src 'self'`, `connect-src` samo ka API-ju, `form-action 'none'`, `frame-ancestors 'none'`) i ostala bezbednosna zaglavlja.
 
+## Plaćanje QR kodom (profil `qr`)
+
+`qr-plugin` (8084) i `bank-mobile` (4204) su u profilu `qr`. Uputstvo i ručni test su u [docs/qr-placanje.md](../docs/qr-placanje.md).
+
+1. U korenski `.env` dodaj `QR_DB_PASSWORD`, `QR_INTERNAL_TOKEN` i `QR_TLS_*_PASSWORD` (vidi `.env.example`). Sertifikat pravi `scripts/mtls/add-client-cert.sh qr-plugin QR`.
+2. `qr_plugin_db` pravi `docker/postgres/init/15-qr-plugin.sh`, samo nad praznim volume-om. Za postojeći volume: `docker compose up -d postgres && docker compose exec postgres sh /docker-entrypoint-initdb.d/15-qr-plugin.sh`.
+3. `docker compose --profile qr up -d --build --wait`
+
+qr-plugin zove banku preko mTLS porta u docker mreži (`https://acquirer-bank:9082`, CN `qr-plugin`), a Core preko `host.docker.internal:8080`.
+
 ## Parking sistem (profil `parking`)
 
 `parking-backend` (8085) i `parking-frontend` (4203) su u profilu `parking`, pa ih `docker compose up` bez profila ne pokreće i ne traži njihove promenljive.

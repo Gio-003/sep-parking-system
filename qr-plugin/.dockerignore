@@ -1,0 +1,5 @@
+# U build kontekst ide samo ono što treba za Maven build; nikad tajne ni sertifikati.
+*
+!pom.xml
+!src/
+src/test/

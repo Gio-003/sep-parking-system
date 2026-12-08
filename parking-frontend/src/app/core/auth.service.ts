@@ -12,9 +12,10 @@ interface StoredAuth {
 }
 
 /**
- * Prijavljeni korisnik. Token se čuva u sessionStorage (samo taj tab, briše se zatvaranjem),
- * pa preživi povratak sa PSP-a u istom tabu, a ne ostaje u browser-u posle zatvaranja.
- * Istekao token se ne koristi.
+ * Prijavljeni korisnik. Token se čuva u localStorage, pa prijava važi u svim tabovima i posle
+ * zatvaranja browser-a, sve dok token ne istekne (60 min) ili se korisnik ne odjavi. To je bitno
+ * jer kupac na plaćanje odlazi na PSP i banku, a vraća se na stranicu rezultata. Istekao token se
+ * ne koristi i odmah se briše.
  */
 @Injectable({ providedIn: 'root' })
 export class AuthService {
@@ -48,7 +49,7 @@ export class AuthService {
   logout(): void {
     this.state.set(null);
     try {
-      sessionStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_KEY);
     } catch {
       // storage nedostupan (privatni režim): stanje je ionako samo u memoriji
     }
@@ -58,7 +59,7 @@ export class AuthService {
     const value: StoredAuth = { token: r.accessToken, expiresAt: r.expiresAt, user: r.user };
     this.state.set(value);
     try {
-      sessionStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
     } catch {
       // bez storage-a prijava važi dok se stranica ne osveži
     }
@@ -67,7 +68,7 @@ export class AuthService {
 
 function readStored(): StoredAuth | null {
   try {
-    const raw = sessionStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) {
       return null;
     }
@@ -78,7 +79,7 @@ function readStored(): StoredAuth | null {
       !parsed.user ||
       Date.parse(parsed.expiresAt) <= Date.now()
     ) {
-      sessionStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(STORAGE_KEY);
       return null;
     }
     return parsed as StoredAuth;

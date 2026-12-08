@@ -14,15 +14,21 @@ import tools.jackson.core.JacksonException;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.util.Optional;
+import java.util.Set;
 
 /**
- * Podešavanja načina plaćanja po klijentu ({@code ClientPaymentMethod.configJson}). Za sada samo
- * CARD; menja ih super admin. Bez podešavanja se CARD ne nudi u checkout-u.
+ * Podešavanja načina plaćanja po klijentu ({@code ClientPaymentMethod.configJson}) za metode
+ * preko acquirer banke: CARD i QR (bankin MERCHANT_ID prodavca). Menja ih super admin. Bez
+ * podešavanja se metoda ne nudi u checkout-u.
  */
 @Service
 public class PaymentMethodConfigService {
 
     public static final String CARD = "CARD";
+    public static final String QR = "QR";
+    /** metode kojima plugin traži {@code config.acquirerMerchantId} */
+    public static final Set<String> ACQUIRER_METHODS = Set.of(CARD, QR);
+
     private static final Logger log = LoggerFactory.getLogger(PaymentMethodConfigService.class);
 
     private final ClientRepository clients;
@@ -37,46 +43,49 @@ public class PaymentMethodConfigService {
     }
 
     @Transactional
-    public CardMethodConfig setCardConfig(String merchantId, CardMethodConfig config) {
-        ClientPaymentMethod cpm = cardSubscription(merchantId);
+    public AcquirerMethodConfig setConfig(String merchantId, String code, AcquirerMethodConfig config) {
+        ClientPaymentMethod cpm = subscription(merchantId, code);
         cpm.setConfigJson(json.writeValueAsString(config));
-        log.info("CARD podešavanja promenjena (merchantId={}, acquirerMerchantId={})",
-                merchantId, config.acquirerMerchantId());
+        log.info("{} podešavanja promenjena (merchantId={}, acquirerMerchantId={})",
+                code, merchantId, config.acquirerMerchantId());
         return config;
     }
 
     @Transactional(readOnly = true)
-    public CardMethodConfig getCardConfig(String merchantId) {
-        return parseCard(cardSubscription(merchantId).getConfigJson())
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "CARD podešavanja nisu uneta"));
+    public AcquirerMethodConfig getConfig(String merchantId, String code) {
+        return parse(subscription(merchantId, code).getConfigJson())
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, code + " podešavanja nisu uneta"));
     }
 
-    /** CARD podešavanja klijenta, ako je pretplaćen i podešavanja su uneta i ispravna (za checkout) */
+    /** Podešavanja metode klijenta, ako je pretplaćen i podešavanja su uneta i ispravna (za checkout) */
     @Transactional(readOnly = true)
-    public Optional<CardMethodConfig> findCardConfig(Long clientId) {
-        return clientMethods.findByClientIdAndPaymentMethodCode(clientId, CARD)
-                .flatMap(cpm -> parseCard(cpm.getConfigJson()));
+    public Optional<AcquirerMethodConfig> findConfig(Long clientId, String code) {
+        return clientMethods.findByClientIdAndPaymentMethodCode(clientId, code)
+                .flatMap(cpm -> parse(cpm.getConfigJson()));
     }
 
-    private ClientPaymentMethod cardSubscription(String merchantId) {
+    private ClientPaymentMethod subscription(String merchantId, String code) {
+        if (!ACQUIRER_METHODS.contains(code)) {
+            throw new BusinessException(HttpStatus.NOT_FOUND, "Metoda " + code + " nema podešavanja banke");
+        }
         Client client = clients.findByMerchantId(merchantId);
         if (client == null) {
             throw new BusinessException(HttpStatus.NOT_FOUND, "Klijent ne postoji");
         }
-        return clientMethods.findByClientIdAndPaymentMethodCode(client.getId(), CARD)
-                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Klijent nije pretplaćen na CARD"));
+        return clientMethods.findByClientIdAndPaymentMethodCode(client.getId(), code)
+                .orElseThrow(() -> new BusinessException(HttpStatus.NOT_FOUND, "Klijent nije pretplaćen na " + code));
     }
 
-    private Optional<CardMethodConfig> parseCard(String configJson) {
+    private Optional<AcquirerMethodConfig> parse(String configJson) {
         if (configJson == null || configJson.isBlank()) {
             return Optional.empty();
         }
         try {
-            CardMethodConfig config = json.readValue(configJson, CardMethodConfig.class);
+            AcquirerMethodConfig config = json.readValue(configJson, AcquirerMethodConfig.class);
             return config.acquirerMerchantId() == null || config.acquirerMerchantId().isBlank()
                     ? Optional.empty() : Optional.of(config);
         } catch (JacksonException e) {
-            log.warn("Neispravan CARD configJson u bazi, zanemaren");
+            log.warn("Neispravan configJson u bazi, zanemaren");
             return Optional.empty();
         }
     }

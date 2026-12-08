@@ -55,3 +55,7 @@ docker run --rm -p 4201:8080 -e API_URL=https://localhost:8082 bank-payment-form
 - `API_URL` (podrazumevano `https://localhost:8082`) se pri startu upisuje u `config.json` (`docker/05-config-json.sh`) i u CSP `connect-src` (`docker/default.conf.template`). Dozvoljen je samo `http(s)` origin, bez putanje i posebnih znakova; inače kontejner ne startuje.
 - nginx šalje zaglavlja CSP (`script-src 'self'`, `form-action 'none'`, `frame-ancestors 'none'`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy: no-referrer` i `Permissions-Policy`. `index.html` i `config.json` se ne keširaju, a heširani JS i CSS se keširaju godinu dana.
 - Production build ne ubacuje kritični CSS inline (`inlineCritical: false`), jer bi njegov `onload` handler blokirao CSP.
+
+## Stranica sa IPS QR kodom (`/qr/:paymentId`)
+
+Za plaćanje QR kodom banka umesto forme prikazuje QR kod (`src/app/qr`). Kupac ga skenira mobilnom aplikacijom banke ([bank-mobile](../bank-mobile)). Stranica ne plaća ništa: na svake 2 s čita stanje sa `GET /bank/qr/{paymentId}`, a kad plaćanje ima ishod, posle 3 s vraća kupca na qr-plugin (pa na PSP i prodavca). Iznos je u RSD, uz originalni iznos i kurs banke kad je plaćanje u drugoj valuti.

@@ -5,11 +5,13 @@
 #   scripts/mtls/generate-certs.sh    # certs/ (montira se read-only, nikad ne ulazi u image)
 #   docker compose up -d --build
 #
-# Parking sistem (parking-backend, parking-frontend) je u profilu "parking", pa ga podrazumevani
-# start ne pokreće i ne traži njegove promenljive:
-#   docker compose --profile parking up -d --build
+# Plaćanje QR kodom (qr-plugin, bank-mobile) je u profilu "qr", a parking sistem (parking-backend,
+# parking-frontend) u profilu "parking", pa ih podrazumevani start ne pokreće i ne traži njihove
+# promenljive:
+#   docker compose --profile qr --profile parking up -d --build
 #
 # Objavljeno na host: 8082 (forma banke, HTTPS), 8083 (plugin: Core i povratak kupca), 4201, 4202;
+# sa profilom qr i 8084 (qr-plugin: Core i povratak kupca) i 4204 (mobilna aplikacija banke);
 # sa profilom parking i 8085 (parking API i webhook PSP-a) i 4203 (parking aplikacija).
 # mTLS portovi 9082 i 9083, baza i health portovi su samo u docker mreži / u kontejneru.
 
@@ -22,7 +24,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?postavi POSTGRES_PASSWORD u .env}
       BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:?postavi BANK_DB_PASSWORD u .env}
       CARD_DB_PASSWORD: ${CARD_DB_PASSWORD:?postavi CARD_DB_PASSWORD u .env}
-      # opciono: bez nje 20-parking.sh preskače parking_db
+      # opciono: bez njih 15-qr-plugin.sh i 20-parking.sh preskaču svoju bazu
+      QR_DB_PASSWORD: ${QR_DB_PASSWORD:-}
       PARKING_DB_PASSWORD: ${PARKING_DB_PASSWORD:-}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -46,6 +49,8 @@ services:
       BANK_CVK: ${BANK_CVK:?postavi BANK_CVK u .env}
       BANK_TLS_KEYSTORE_PASSWORD: ${BANK_TLS_KEYSTORE_PASSWORD:?prepiši iz certs/passwords.env}
       BANK_TLS_TRUSTSTORE_PASSWORD: ${BANK_TLS_TRUSTSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+      # mobilna aplikacija (QR): JWT tajna klijenata; bez nje (i bez profila dev) prijava je isključena
+      BANK_MOBILE_JWT_SECRET: ${BANK_MOBILE_JWT_SECRET:-}
     volumes:
       - ${CERTS_DIR:-./certs}:/certs:ro
     ports:
@@ -114,6 +119,68 @@ services:
       interval: 10s
       timeout: 3s
       retries: 3
+
+  # --- Plaćanje QR kodom (profil qr) ---
+  qr-plugin:
+    profiles: [qr]
+    build: ./qr-plugin
+    image: sep-parking/qr-plugin:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      QR_DB_PASSWORD: ${QR_DB_PASSWORD:-}
+      # isti kao PSP_QR_PLUGIN_TOKEN u psp-backend/.env
+      PSP_INTERNAL_TOKEN: ${QR_INTERNAL_TOKEN:-}
+      QR_TLS_KEYSTORE_PASSWORD: ${QR_TLS_KEYSTORE_PASSWORD:-}
+      QR_TLS_TRUSTSTORE_PASSWORD: ${QR_TLS_TRUSTSTORE_PASSWORD:-}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "8084:8084"          # Core (/qr/api/**) i povratak kupca sa stranice sa QR kodom
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      acquirer-bank:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8094/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
+  bank-mobile:
+    profiles: [qr]
+    build: ./bank-mobile
+    image: sep-parking/bank-mobile:local
+    environment:
+      API_URL: https://localhost:8082      # banka kako je vidi browser telefona/laptopa
+    ports:
+      - "4204:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # HTTPS ulaz za mobilnu aplikaciju na telefonu (iPhone u istoj Wi-Fi mreži); pre prvog starta
+  # scripts/mobile/lan-https.sh (sertifikat za IP laptopa i MOBILE_LAN_ORIGIN u .env)
+  mobile-lan:
+    profiles: [mobile-lan]
+    image: nginxinc/nginx-unprivileged:1.29-alpine
+    environment:
+      MOBILE_LAN_ORIGIN: ${MOBILE_LAN_ORIGIN:-}
+    volumes:
+      - ./docker/mobile-lan/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "4443:4443"          # telefon: https://<IP laptopa>:4443
+    depends_on:
+      bank-mobile:
+        condition: service_healthy
+      acquirer-bank:
+        condition: service_healthy
 
   # --- Parking sistem (profil parking) ---
   parking-backend:

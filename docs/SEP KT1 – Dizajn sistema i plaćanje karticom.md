@@ -57,7 +57,8 @@ Svaki servis ima svoju bazu; veze između servisa idu samo preko ID-jeva (MERCHA
 | --- | --- |
 | Account | id, brojRacuna, vlasnik, balance, reserved, currency |
 | Card | id, accountId, panHash (+ tokenizovan PAN), last4, expiry, cvvHash, holderName |
-| PaymentRequest | paymentId, merchantId (bankin), stan, pspTimestamp, amount, currency, expiresAt, attemptUsed (bool), status |
+| PaymentRequest | paymentId, merchantId (bankin), stan, pspTimestamp, amount, currency, expiresAt, attemptUsed (bool), status, method (CARD / QR), za QR: amountRsd, exchangeRate, qrReference (poziv na broj, model 97) |
+| BankUser | id, username, passwordHash (BCrypt), accountId: klijent mobilne aplikacije banke (QR) |
 | BankTransaction | globalTransactionId, paymentId, accountId, amount, status (RESERVED, DECLINED), acquirerTimestamp |
 
 PSP i parking sistem nikad ne vide PAN ni CVV: kartice postoje samo u banci. To smanjuje opseg PCI DSS-a na banku i olakšava zahtev 3.
@@ -120,6 +121,7 @@ Stek je određen po kodu studenta 1 u `sep-parking-system`: Java 17 + Spring Boo
 | `card-plugin` | novo | student 2 | Spring Boot servis: init transakcije prema banci, prijem callback-a, STAN |
 | `acquirer-bank` | novo | student 2 | Spring Boot: PaymentRequest, validacija, rezervacija, callback PSP-u; sopstvena baza `bank_db` |
 | `bank-payment-form` | novo | student 2 | Angular stranica forme (`/pay/:paymentId`): logo-i, Luhn, MM/YY, CVV |
+| `qr-plugin` / `bank-mobile` | postoji (grana `parking-and-qr-payment`) | student 3 | plaćanje IPS QR kodom: PSP plugin i mobilna aplikacija banke kupca; QR zahtevi i API mobilne aplikacije u `acquirer-bank`, stranica sa QR kodom u `bank-payment-form`; [opis i test](qr-placanje.md) |
 | `parking-backend` / `parking-frontend` | postoji (grana `parking-and-qr-payment`) | student 3 | parking sistem, obračun cene, sesije, webhook i upit statusa; [README](../parking-backend/README.md), [test](kt1-parking-pokretanje-i-test.md) |
 
 Svaki servis ima svoju bazu u istom PostgreSQL serveru (`sep_db`, `bank_db`, `parking_db`), jer specifikacija traži da PSP i banka budu odvojeni sistemi. Svoj rad otvaraj na posebnoj grani (npr. `card-payment`) granatoj od `development`, ne od `main`.

@@ -30,7 +30,7 @@ Adresa API-ja je u `public/config.json` (`{"parkingApiUrl": "http://localhost:80
 - **Preusmerenje:** samo na `http(s)` adresu (`safeRedirectUrl`).
 - **Stranica rezultata:** status se čita iz backend-a, nikad iz adrese, jer kupac adresu može da izmeni. Dok ishod nije poznat, prikazuje "Plaćanje se obrađuje" i proverava svake 2 s, najviše 3 min. Backend posle 1 min sam pita PSP.
 - **Prijava:**
-  - Token je u `sessionStorage`: važi samo u tom tabu, preživi povratak sa PSP-a i briše se zatvaranjem taba.
+  - Token je u `localStorage`: važi u svim tabovima i posle zatvaranja browser-a, dok ne istekne (60 min) ili do odjave. Tako kupac ostaje prijavljen kad se sa PSP-a i banke vrati na stranicu rezultata.
   - `Authorization` ide samo na adresu parking API-ja.
   - Na `401` sledi odjava i prijava, sa povratkom na istu stranicu (samo na unutrašnju putanju).
 - **Preostalo vreme:** odbrojava se od `remainingSeconds` sa servera, pa netačan sat u browser-u ne menja rok.

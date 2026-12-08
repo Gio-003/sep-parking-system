@@ -1,0 +1,36 @@
+# HTTPS ulaz za mobilnu aplikaciju banke na telefonu (profil mobile-lan, scripts/mobile/lan-https.sh).
+# Telefon vidi samo jednu adresu (${MOBILE_LAN_ORIGIN}):
+#  - /bank/mobile/**  → acquirer-bank (HTTPS, sertifikat banke se proverava internim CA-om)
+#  - /config.json     → adresa API-ja = ista adresa, pa je sve na istom origin-u (bez CORS-a)
+#  - sve ostalo       → bank-mobile (Angular, njegova bezbednosna zaglavlja se prosleđuju)
+server {
+    listen 4443 ssl;
+    server_name _;
+    server_tokens off;
+
+    ssl_certificate /certs/mobile/lan.crt;
+    ssl_certificate_key /certs/mobile/lan.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
+
+    location = /config.json {
+        default_type application/json;
+        add_header Cache-Control "no-store" always;
+        return 200 '{ "bankApiUrl": "${MOBILE_LAN_ORIGIN}" }';
+    }
+
+    location /bank/mobile/ {
+        proxy_pass https://acquirer-bank:8082;
+        proxy_ssl_server_name on;
+        proxy_ssl_name acquirer-bank;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /certs/ca.crt;
+        # za banku je zahtev sa istog origin-a: Origin telefona se ne prosleđuje (inače bi ga
+        # Spring proverio kao CORS za acquirer-bank:8082)
+        proxy_set_header Origin "";
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+    }
+
+    location / {
+        proxy_pass http://bank-mobile:8080;
+    }
+}

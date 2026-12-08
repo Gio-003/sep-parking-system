@@ -2,7 +2,7 @@ package com.example.psp_backend.payment.checkout;
 
 import com.example.psp_backend.model.ClientPaymentMethod;
 import com.example.psp_backend.model.PaymentMethod;
-import com.example.psp_backend.payment.method.CardMethodConfig;
+import com.example.psp_backend.payment.method.AcquirerMethodConfig;
 import com.example.psp_backend.payment.method.PaymentMethodConfigService;
 import com.example.psp_backend.payment.plugin.PluginClient;
 import com.example.psp_backend.repository.ClientPaymentMethodRepository;
@@ -20,7 +20,7 @@ import java.util.Optional;
 /**
  * Načini plaćanja koje kupac sme da izabere za transakciju prodavca: prodavac ga ima aktivnog,
  * metoda je dostupna u katalogu, plugin je podešen (URL i token), a podešavanja metode su
- * uneta (za CARD {@code acquirerMerchantId}). {@code config} ide plugin-u u init-u.
+ * uneta (za CARD i QR {@code acquirerMerchantId}). {@code config} ide plugin-u u init-u.
  */
 @Component
 public class OfferedMethods {
@@ -60,8 +60,9 @@ public class OfferedMethods {
     }
 
     private Optional<Object> config(Long clientId, ClientPaymentMethod cpm) {
-        if (PaymentMethodConfigService.CARD.equals(cpm.getPaymentMethod().getCode())) {
-            return configs.findCardConfig(clientId).map(CardMethodConfig.class::cast);
+        String code = cpm.getPaymentMethod().getCode();
+        if (PaymentMethodConfigService.ACQUIRER_METHODS.contains(code)) {
+            return configs.findConfig(clientId, code).map(AcquirerMethodConfig.class::cast);
         }
         // ostale metode (kad dobiju plugin): configJson kakav jeste, ili prazan objekat
         String raw = cpm.getConfigJson();

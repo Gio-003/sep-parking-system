@@ -1,0 +1,40 @@
+# nginx za Angular aplikaciju (nginx-unprivileged, port 8080 u kontejneru).
+# ${API_URL} popunjava envsubst pri startu (samo env varijable; nginx promenljive ostaju).
+server {
+    listen 8080;
+    server_name _;
+    server_tokens off;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Bezbednosna zaglavlja. Važe za sve odgovore jer nijedan location nema svoj add_header
+    # (nginx inače ne nasleđuje zaglavlja sa nivoa servera). Keš se podešava sa expires.
+    #  - connect-src: samo sopstveni origin (config.json) i API iz API_URL
+    #  - style-src 'unsafe-inline': Angular stilove komponenti ubacuje kao <style>
+    #  - form-action 'none': forma se šalje samo kroz JS, podaci nikad ne idu u URL
+    #  - frame-ancestors 'none': stranica se ne može ugraditi u tuđi okvir (clickjacking)
+    #  - Permissions-Policy camera=(self): kamera samo za ovu aplikaciju (skeniranje IPS QR koda)
+    add_header Content-Security-Policy "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self' ${API_URL}; base-uri 'self'; form-action 'none'; frame-ancestors 'none'; object-src 'none'" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header X-Frame-Options "DENY" always;
+    add_header Referrer-Policy "no-referrer" always;
+    add_header Permissions-Policy "camera=(self), microphone=(), geolocation=(), payment=()" always;
+
+    # index.html i config.json se uvek proveravaju (nova verzija i nova adresa API-ja odmah važe)
+    location = /index.html {
+        expires -1;
+    }
+    location = /config.json {
+        expires -1;
+    }
+    # JS i CSS imaju heš u imenu (outputHashing=all), pa se mogu dugo keširati
+    location ~* \.(?:js|css)$ {
+        expires 1y;
+        try_files $uri =404;
+    }
+    # Angular ruter: svaka nepoznata putanja dobija index.html
+    location / {
+        expires -1;
+        try_files $uri $uri/ /index.html;
+    }
+}

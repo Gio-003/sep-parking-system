@@ -15,7 +15,7 @@ describe('prijava', () => {
   let auth: AuthService;
 
   beforeEach(() => {
-    sessionStorage.clear();
+    localStorage.clear();
     TestBed.configureTestingModule({
       providers: [
         provideRouter([]),
@@ -30,7 +30,7 @@ describe('prijava', () => {
 
   afterEach(() => {
     http.verify();
-    sessionStorage.clear();
+    localStorage.clear();
   });
 
   function loginAs(expiresInMs = 60 * 60 * 1000): void {
@@ -58,7 +58,7 @@ describe('prijava', () => {
 
     expect(auth.token()).toBeNull();
     expect(auth.loggedIn()).toBeFalse();
-    expect(sessionStorage.getItem('parking.auth')).toBeNull();
+    expect(localStorage.getItem('parking.auth')).toBeNull();
   });
 
   it('401 odjavljuje korisnika i vodi na prijavu', () => {

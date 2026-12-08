@@ -1,0 +1,85 @@
+.qr {
+  text-align: center;
+}
+
+.qr .summary {
+  text-align: left;
+}
+
+.conversion {
+  margin: 0 0 8px;
+  font-size: 0.85rem;
+  color: var(--muted);
+  text-align: right;
+}
+
+.code {
+  display: block;
+  margin: 12px auto;
+  width: 280px;
+  max-width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+
+.howto {
+  margin: 8px 0;
+}
+
+.waiting {
+  margin: 8px 0 0;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 4px;
+  border-radius: 50%;
+  background: var(--accent);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dot {
+    animation: none;
+  }
+}
+
+.details {
+  margin-top: 16px;
+  text-align: left;
+  font-size: 0.85rem;
+}
+
+.details dt {
+  color: var(--muted);
+  margin-top: 8px;
+}
+
+.details dd {
+  margin: 2px 0 0;
+}
+
+.payload {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  overflow-wrap: anywhere;
+}
+
+.result.success h1 {
+  color: var(--success);
+}
+
+.result.failure h1 {
+  color: var(--danger);
+}

@@ -3,6 +3,7 @@ package com.example.acquirer_bank.controller;
 import com.example.acquirer_bank.dto.CreatePaymentRequest;
 import com.example.acquirer_bank.dto.CreatePaymentResponse;
 import com.example.acquirer_bank.dto.TransactionStatusResponse;
+import com.example.acquirer_bank.model.PaymentMethod;
 import com.example.acquirer_bank.service.PaymentRequestService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +15,7 @@ import org.springframework.web.bind.annotation.*;
 import java.time.Instant;
 
 /**
- * API za PSP (card-plugin), server-server. Kasnije se štiti mTLS-om (sertifikat PSP-a).
+ * API za PSP (card-plugin i qr-plugin), server-server, samo na mTLS portu (sertifikat plugina).
  */
 @RestController
 @RequestMapping("/bank/api")
@@ -27,6 +28,16 @@ public class PaymentRequestController {
     @PostMapping("/payment-requests")
     public ResponseEntity<CreatePaymentResponse> create(@Valid @RequestBody CreatePaymentRequest request) {
         PaymentRequestService.CreateResult result = paymentRequestService.create(request);
+        return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.response());
+    }
+
+    /**
+     * Novi zahtev za plaćanje IPS QR kodom (qr-plugin): isti podaci i ista pravila kao forma,
+     * PAYMENT_URL vodi na stranicu sa QR kodom.
+     */
+    @PostMapping("/qr-payment-requests")
+    public ResponseEntity<CreatePaymentResponse> createQr(@Valid @RequestBody CreatePaymentRequest request) {
+        PaymentRequestService.CreateResult result = paymentRequestService.create(request, PaymentMethod.QR);
         return ResponseEntity.status(result.created() ? HttpStatus.CREATED : HttpStatus.OK).body(result.response());
     }
 
