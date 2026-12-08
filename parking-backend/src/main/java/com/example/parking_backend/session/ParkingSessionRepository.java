@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 
 public interface ParkingSessionRepository extends JpaRepository<ParkingSession, Long> {
 
@@ -18,6 +19,9 @@ public interface ParkingSessionRepository extends JpaRepository<ParkingSession, 
 
     @EntityGraph(attributePaths = {"vehicle", "zone"})
     List<ParkingSession> findByUserIdOrderByStartAtDesc(Long userId, Pageable page);
+
+    @EntityGraph(attributePaths = {"vehicle", "zone", "initialOrder"})
+    Optional<ParkingSession> findByIdAndUserId(Long id, Long userId);
 
     /** Aktivna sesija vozila čiji kraj još nije prošao (job za istek može da kasni do 30 s). */
     @Query("""

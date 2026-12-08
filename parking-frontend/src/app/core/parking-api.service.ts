@@ -4,7 +4,9 @@ import { Observable, throwError } from 'rxjs';
 import { AppConfig } from '../config/app-config';
 import {
   Order,
+  PaymentCheck,
   Session,
+  SessionDetail,
   TokenResponse,
   Vehicle,
   Zone,
@@ -56,8 +58,7 @@ export class ParkingApiService {
   }
 
   removeVehicle(id: number): Observable<void> {
-    const base = this.config.parkingApiUrl;
-    return base ? this.http.delete<void>(`${base}/api/vehicles/${id}`) : notConfigured();
+    return this.request<void>('DELETE', `/api/vehicles/${id}`);
   }
 
   // --- porudžbine i sesije ---
@@ -82,14 +83,26 @@ export class ParkingApiService {
     return this.get<Session[]>('/api/sessions');
   }
 
+  session(id: number): Observable<SessionDetail> {
+    return this.get<SessionDetail>(`/api/sessions/${id}`);
+  }
+
+  /** PSP po GLOBAL_TRANSACTION_ID-u potvrđuje (ili ne) plaćanje sesije. */
+  paymentCheck(id: number): Observable<PaymentCheck> {
+    return this.get<PaymentCheck>(`/api/sessions/${id}/payment-check`);
+  }
+
   private get<T>(path: string): Observable<T> {
-    const base = this.config.parkingApiUrl;
-    return base ? this.http.get<T>(base + path) : notConfigured();
+    return this.request<T>('GET', path);
   }
 
   private post<T>(path: string, body: unknown): Observable<T> {
+    return this.request<T>('POST', path, body);
+  }
+
+  private request<T>(method: string, path: string, body?: unknown): Observable<T> {
     const base = this.config.parkingApiUrl;
-    return base ? this.http.post<T>(base + path, body) : notConfigured();
+    return base ? this.http.request<T>(method, base + path, { body }) : notConfigured();
   }
 }
 

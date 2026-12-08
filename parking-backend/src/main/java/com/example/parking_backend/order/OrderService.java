@@ -106,8 +106,10 @@ public class OrderService {
 
     private Prepared prepare(Long userId, CreateOrderRequest request) {
         Instant now = clock.instant();
-        Vehicle vehicle = vehicles.findByIdAndOwnerId(request.vehicleId(), userId)
-                .filter(Vehicle::isActive)
+        // zaključano vozilo: dva istovremena zahteva (dupli klik) ne mogu oba da naprave porudžbinu;
+        // drugi čeka prvi i dobija njegovu nedovršenu porudžbinu
+        Vehicle vehicle = vehicles.findForUpdate(request.vehicleId())
+                .filter(v -> v.isActive() && v.getOwner().getId().equals(userId))
                 .orElseThrow(() -> ParkingException.notFound("Vozilo ne postoji"));
         ParkingZone zone = zones.findWithRulesById(request.zoneId())
                 .filter(ParkingZone::isActive)

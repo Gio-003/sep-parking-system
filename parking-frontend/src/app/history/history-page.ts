@@ -1,5 +1,6 @@
 import { DatePipe, DecimalPipe } from '@angular/common';
 import { Component, inject, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { forkJoin } from 'rxjs';
 import { Order, OrderStatus, Session } from '../core/api.models';
 import { errorMessage, formatDuration } from '../core/format';
@@ -28,7 +29,7 @@ const ORDER_STATUS_CLASS: Record<OrderStatus, string> = {
 /** Istorija parkiranja (sesije) i izvršenih plaćanja (porudžbine). */
 @Component({
   selector: 'app-history-page',
-  imports: [DatePipe, DecimalPipe],
+  imports: [DatePipe, DecimalPipe, RouterLink],
   templateUrl: './history-page.html',
   styleUrl: './history-page.css',
 })

@@ -70,26 +70,20 @@ export interface Order {
   merchantOrderId: string;
   type: 'NEW' | 'EXTENSION';
   status: OrderStatus;
-  finalStatus: boolean;
   statusReason: string | null;
   zoneId: number;
   zoneCode: string;
   zoneName: string;
-  vehicleId: number;
   registration: string;
   durationMinutes: number;
   amount: number;
   currency: string;
   /** samo dok porudžbina čeka plaćanje */
   paymentPageUrl: string | null;
-  pspExpiresAt: string | null;
-  pspTransactionId: string | null;
   paymentMethod: string | null;
-  globalTransactionId: string | null;
   sessionId: number | null;
   sessionEndAt: string | null;
   createdAt: string;
-  updatedAt: string;
 }
 
 export interface Session {
@@ -106,10 +100,47 @@ export interface Session {
   canExtend: boolean;
   amountPaid: number;
   currency: string;
-  pspTransactionId: string;
-  globalTransactionId: string | null;
   remainingSeconds: number;
-  serverTime: string;
+}
+
+export interface SessionPayment {
+  merchantOrderId: string;
+  type: 'NEW' | 'EXTENSION';
+  status: OrderStatus;
+  durationMinutes: number;
+  amount: number;
+  currency: string;
+  paymentMethod: string | null;
+  pspTransactionId: string | null;
+  globalTransactionId: string | null;
+  acquirerTimestamp: string | null;
+  createdAt: string;
+}
+
+export interface SessionChange {
+  fromStatus: 'ACTIVE' | 'EXPIRED' | null;
+  toStatus: 'ACTIVE' | 'EXPIRED';
+  endAt: string;
+  reason: string | null;
+  occurredAt: string;
+}
+
+/** Sesija sa uplatama i tragom promena (GET /api/sessions/{id}). */
+export interface SessionDetail {
+  session: Session;
+  payments: SessionPayment[];
+  history: SessionChange[];
+}
+
+/** Provera plaćanja kod PSP-a po GLOBAL_TRANSACTION_ID-u. */
+export interface PaymentCheck {
+  merchantOrderId: string;
+  globalTransactionId: string;
+  pspStatus: string | null;
+  pspAmount: number | null;
+  pspCurrency: string | null;
+  confirmed: boolean;
+  checkedAt: string;
 }
 
 /** Telo greške (ApiError), isto u svim servisima. */

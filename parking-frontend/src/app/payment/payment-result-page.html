@@ -87,7 +87,9 @@
   <p class="actions">
     @switch (view()) {
       @case ('paid') {
-        <a class="button" routerLink="/sesije" data-testid="to-sessions">Aktivno parkiranje</a>
+        @if (order()?.sessionId; as sessionId) {
+          <a class="button" [routerLink]="['/sesije', sessionId]" data-testid="to-session">Detalji parkiranja</a>
+        }
       }
       @case ('failed') {
         <a class="button" routerLink="/parkiranje" [queryParams]="retryLink()" data-testid="retry">Pokušaj ponovo</a>

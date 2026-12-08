@@ -66,4 +66,16 @@ class OrderStatusSyncTest extends ApiTestBase {
         sync.reconcile();
         assertThat(order(id).getStatus()).isEqualTo(OrderStatus.FAILED);
     }
+
+    @Test
+    void porudzbinaStarijaOd24hSeViseNeProveravaSama() throws Exception {
+        String token = newUser();
+        String id = pendingOrder(token, addVehicle(token, "BG305AA"), "Z1", 30, "60.00");
+        stubPspStatus(order(id), "REDIRECTED");
+        clock.advance(Duration.ofHours(25));
+
+        sync.reconcile();
+
+        WireMockServers.PSP.verify(0, getRequestedFor(urlPathEqualTo(PSP_TX_PATH)));
+    }
 }

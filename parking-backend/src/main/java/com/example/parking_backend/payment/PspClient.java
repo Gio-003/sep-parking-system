@@ -104,13 +104,26 @@ public class PspClient {
         }
     }
 
+    /** Upit statusa po ID-u porudžbine (usklađivanje kad webhook kasni). */
     public StatusOutcome status(String merchantOrderId) {
+        return statusBy("merchantOrderId", merchantOrderId);
+    }
+
+    /**
+     * Upit statusa po GLOBAL_TRANSACTION_ID-u banke (spec, tačka 6b): provera plaćanja aktivne
+     * sesije, nezavisno od podataka porudžbine u parkingu.
+     */
+    public StatusOutcome statusByGlobalTransactionId(String globalTransactionId) {
+        return statusBy("globalTransactionId", globalTransactionId);
+    }
+
+    private StatusOutcome statusBy(String parameter, String value) {
         if (!properties.hasCredentials()) {
             return new StatusUnavailable("PSP pristupni podaci nisu podešeni");
         }
         try {
             return rest.get()
-                    .uri(uri -> uri.path(TRANSACTIONS_PATH).queryParam("merchantOrderId", merchantOrderId).build())
+                    .uri(uri -> uri.path(TRANSACTIONS_PATH).queryParam(parameter, value).build())
                     .header(MERCHANT_HEADER, properties.merchantId())
                     .header(API_KEY_HEADER, properties.apiKey())
                     .exchange((req, res) -> {

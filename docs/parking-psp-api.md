@@ -258,4 +258,5 @@ Pravila parkinga vezana za plaćanje:
 
 - **Sesija** počinje u trenutku potvrde plaćanja (webhook ili upit statusa) i traje plaćeno trajanje. Cena se fiksira pri kreiranju porudžbine.
 - **Vozilo** može imati samo jednu sesiju koja traje. Ako stigne uspešna uplata za vozilo koje već ima aktivnu sesiju (npr. dva taba), porudžbina ide u `REFUND_PENDING` i nova sesija se ne pravi (refundacija je KO).
+- **`globalTransactionId`** se čuva uz porudžbinu i sesiju. Po njemu parking proverava uplatu aktivne sesije (`GET /api/v1/transactions?globalTransactionId=`, stranica sa detaljima parkiranja).
 - **Usklađivanje:** porudžbinu bez ishoda starije od 1 min backend proverava upitom statusa, najviše jednom u minuti po porudžbini. Rade to stranica rezultata i reconciler na 60 s. Porudžbinu koju PSP ne zna (init nije stigao) posle 30 min proglašava neuspelom.

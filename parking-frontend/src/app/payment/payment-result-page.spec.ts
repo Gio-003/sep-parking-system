@@ -17,11 +17,10 @@ const URL = `${API}/api/orders/${ID}`;
 
 function order(overrides: Partial<Order> = {}): Order {
   return {
-    merchantOrderId: ID, type: 'NEW', status: 'PENDING', finalStatus: false, statusReason: null,
-    zoneId: 1, zoneCode: 'Z1', zoneName: 'Zona 1 (crvena)', vehicleId: 7, registration: 'BG 123-AB',
-    durationMinutes: 60, amount: 120, currency: 'RSD', paymentPageUrl: null, pspExpiresAt: null,
-    pspTransactionId: null, paymentMethod: null, globalTransactionId: null, sessionId: null, sessionEndAt: null,
-    createdAt: '2026-12-02T10:00:00Z', updatedAt: '2026-12-02T10:00:00Z',
+    merchantOrderId: ID, type: 'NEW', status: 'PENDING', statusReason: null,
+    zoneId: 1, zoneCode: 'Z1', zoneName: 'Zona 1 (crvena)', registration: 'BG 123-AB',
+    durationMinutes: 60, amount: 120, currency: 'RSD', paymentPageUrl: null, paymentMethod: null,
+    sessionId: null, sessionEndAt: null, createdAt: '2026-12-02T10:00:00Z',
     ...overrides,
   };
 }
@@ -61,7 +60,7 @@ describe('PaymentResultPage', () => {
     expect(q('processing')).not.toBeNull();
 
     tick(POLL_MS);
-    http.expectOne(URL).flush(order({ status: 'PAID', finalStatus: true, sessionId: 5,
+    http.expectOne(URL).flush(order({ status: 'PAID', sessionId: 5,
       sessionEndAt: '2026-12-02T11:01:00Z' }));
     fixture.detectChanges();
 
@@ -75,7 +74,7 @@ describe('PaymentResultPage', () => {
   it('status se čita iz backend-a, ne iz adrese', () => {
     // npr. kupac je ručno promenio /placanje/uspeh u /placanje/neuspeh ili obrnuto
     create();
-    http.expectOne(URL).flush(order({ status: 'FAILED', finalStatus: true, statusReason: 'Plaćanje je odbijeno' }));
+    http.expectOne(URL).flush(order({ status: 'FAILED', statusReason: 'Plaćanje je odbijeno' }));
     fixture.detectChanges();
 
     expect(q('failed')!.textContent).toContain('Plaćanje je odbijeno');
@@ -85,7 +84,7 @@ describe('PaymentResultPage', () => {
 
   it('uspešno plaćanje bez aktivacije: poruka o povraćaju', () => {
     create();
-    http.expectOne(URL).flush(order({ status: 'REFUND_PENDING', finalStatus: true,
+    http.expectOne(URL).flush(order({ status: 'REFUND_PENDING',
       statusReason: 'Vozilo BG 123-AB već ima aktivnu parking sesiju. Iznos će biti vraćen.' }));
     fixture.detectChanges();
 

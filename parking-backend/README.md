@@ -40,9 +40,11 @@ Swagger: <http://localhost:8085/swagger-ui.html>. Token iz `/api/auth/login` se 
 | `POST /api/orders` | prijavljen | kupovina: `{zoneId, vehicleId, durationMinutes, expectedAmount}` → `paymentPageUrl` |
 | `GET /api/orders`, `GET /api/orders/{merchantOrderId}` | prijavljen | istorija plaćanja, status za stranicu rezultata |
 | `GET /api/sessions/active`, `GET /api/sessions` | prijavljen | aktivne sesije sa preostalim vremenom, istorija |
+| `GET /api/sessions/{id}` | prijavljen | sesija sa uplatama (identifikatori transakcije) i tragom promena |
+| `GET /api/sessions/{id}/payment-check` | prijavljen | provera uplate kod PSP-a po `globalTransactionId` |
 | `POST /api/payments/webhook` | PSP, `X-PSP-Signature` | ishod plaćanja |
 
-Korisnik vidi samo svoje podatke: tuđe vozilo i porudžbina vraćaju `404`. Greške imaju isti oblik (`ApiError`) kao u ostalim servisima.
+Korisnik vidi samo svoje podatke: tuđe vozilo, porudžbina i sesija vraćaju `404`. Greške imaju isti oblik (`ApiError`) kao u ostalim servisima.
 
 ## Pravila zone i cena
 
@@ -75,7 +77,7 @@ Seed (`ZoneSeeder`, proverava ga `ZoneRulesValidator`):
    - provera da vozilo nema sesiju koja traje;
    - upis `ParkingOrder` (`CREATED`) sa novim `merchantOrderId`.
 
-   Isti zahtev dok porudžbina čeka plaćanje vraća **istu** porudžbinu (dupli klik).
+   Isti zahtev dok porudžbina čeka plaćanje vraća **istu** porudžbinu (dupli klik). Vozilo se zaključava, pa i dva istovremena zahteva daju jednu porudžbinu.
 2. **Init kod PSP-a**, van DB transakcije, pa `PENDING` sa `pspTransactionId` i `paymentPageUrl`.
    - Odgovor PSP-a mora da se poklopi po `merchantOrderId`, iznosu i valuti.
    - PSP nedostupan: `503`, porudžbina ostaje `CREATED`, a ponovni klik šalje isti `merchantOrderId`, pa PSP vraća istu transakciju.
@@ -87,8 +89,9 @@ Seed (`ZoneSeeder`, proverava ga `ZoneRulesValidator`):
    - `SUCCESS`: `SessionActivator` zaključa vozilo i napravi sesiju (početak = trenutak potvrde), a porudžbina postaje `PAID`. Ako vozilo već ima sesiju koja traje, porudžbina ide u `REFUND_PENDING`.
    - `FAILED`/`ERROR` → `FAILED`, `EXPIRED` → `EXPIRED`. Sesija se ne pravi.
    - Završni status se ne prepisuje.
-5. **Usklađivanje** (`OrderStatusSync`): porudžbina bez ishoda starija od 1 min proverava se upitom statusa (`GET /api/v1/transactions?merchantOrderId=`), najviše jednom u minuti. Pokreću ga stranica rezultata (`GET /api/orders/{id}`) i reconciler na 60 s. Porudžbinu koju PSP ne zna posle 30 min proglašava neuspelom.
-6. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`.
+5. **Usklađivanje** (`OrderStatusSync`): porudžbina bez ishoda starija od 1 min proverava se upitom statusa (`GET /api/v1/transactions?merchantOrderId=`), najviše jednom u minuti. Pokreću ga stranica rezultata (`GET /api/orders/{id}`) i reconciler na 60 s. Porudžbinu koju PSP ne zna posle 30 min proglašava neuspelom. Posle 24 h (`reconcile-max-age`) se porudžbina bez ishoda više ne proverava sama, npr. kad PSP javlja iznos koji se ne poklapa. Tada ostaje za ručnu proveru, uz grešku u logu.
+6. **Provera aktivne sesije** (`SessionService.checkPayment`, spec tačka 6b): parking pita PSP po `GLOBAL_TRANSACTION_ID`-u (`GET /api/v1/transactions?globalTransactionId=`). Odgovor je potvrda samo ako je `SUCCESS` sa istom transakcijom, porudžbinom, iznosom i valutom. Provera ništa ne menja.
+7. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`.
 
 Svaka promena statusa porudžbine upisuje `OrderEvent`, a svaka promena sesije `SessionStatusHistory` (ko, kada, iz kog u koji status i zašto). Pozadinski poslovi su za jednu instancu (KT1). Za više instanci (KO) treba ShedLock.
 
@@ -108,8 +111,8 @@ Pokriveno je ono što utiče na novac i sesiju; trivijalna validacija i Spring/J
 | `AuthApiTest`, `VehicleApiTest` | isti email, ista poruka za pogrešnu lozinku i nepostojeći nalog, ograničenje pokušaja, zaštićene putanje, tuđe vozilo |
 | `OrderApiTest` (WireMock PSP) | zaglavlja i telo init-a, iznos sa servera i promenjena cena, tuđi podaci, dupli klik, PSP nedostupan i odbio |
 | `WebhookApiTest` | aktivacija sesije, ponovljen događaj, neispravan/izmenjen/star potpis, FAILED i EXPIRED, pogrešan iznos/valuta, završni status, dve uplate za isto vozilo |
-| `OrderStatusSyncTest` | upit statusa posle 1 min, reconciler, napuštena porudžbina |
-| `SessionApiTest` | preostalo vreme, istek i istorija |
-| `ConcurrentPaymentPostgresTest` (Testcontainers) | isti webhook istovremeno, istovremene uplate za isto vozilo: jedna sesija |
+| `OrderStatusSyncTest` | upit statusa posle 1 min, reconciler, napuštena porudžbina, granica od 24 h |
+| `SessionApiTest` | preostalo vreme, istek i istorija, detalji sesije sa identifikatorima transakcije, provera uplate po `globalTransactionId` |
+| `ConcurrentPaymentPostgresTest` (Testcontainers) | istovremeni dupli klik: jedna porudžbina; isti webhook istovremeno i istovremene uplate za isto vozilo: jedna sesija |
 
-Ukupno 31 test (2 traže Docker).
+Ukupno 35 testova (3 traže Docker).

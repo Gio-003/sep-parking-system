@@ -29,6 +29,9 @@ public interface ParkingOrderRepository extends JpaRepository<ParkingOrder, Long
     @Query("SELECT o FROM ParkingOrder o WHERE o.merchantOrderId = :merchantOrderId")
     Optional<ParkingOrder> findForUpdate(@Param("merchantOrderId") String merchantOrderId);
 
+    /** Uplate kojima je sesija pokrenuta ili produžena (KO), prva prva. */
+    List<ParkingOrder> findBySessionIdOrderByCreatedAtAsc(Long sessionId);
+
     @EntityGraph(attributePaths = {"zone", "vehicle", "session"})
     List<ParkingOrder> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable page);
 
@@ -53,18 +56,20 @@ public interface ParkingOrderRepository extends JpaRepository<ParkingOrder, Long
                                 @Param("since") Instant since, Pageable page);
 
     /**
-     * Porudžbine bez ishoda starije od {@code createdBefore}, koje nisu proveravane posle
-     * {@code checkedBefore}. Najstarije prve.
+     * Porudžbine bez ishoda napravljene između {@code createdAfter} i {@code createdBefore}, koje
+     * nisu proveravane posle {@code checkedBefore}. Najstarije prve.
      */
     @Query("""
             SELECT o.merchantOrderId FROM ParkingOrder o
              WHERE o.status IN (com.example.parking_backend.order.OrderStatus.CREATED,
                                 com.example.parking_backend.order.OrderStatus.PENDING)
                AND o.createdAt < :createdBefore
+               AND o.createdAt > :createdAfter
                AND (o.statusCheckedAt IS NULL OR o.statusCheckedAt < :checkedBefore)
              ORDER BY o.id
             """)
-    List<String> findNeedingStatusCheck(@Param("createdBefore") Instant createdBefore,
+    List<String> findNeedingStatusCheck(@Param("createdAfter") Instant createdAfter,
+                                        @Param("createdBefore") Instant createdBefore,
                                         @Param("checkedBefore") Instant checkedBefore, Pageable page);
 
     /**

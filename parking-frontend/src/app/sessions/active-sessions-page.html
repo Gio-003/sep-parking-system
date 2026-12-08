@@ -40,9 +40,12 @@
               <dd>{{ r.session.amountPaid | number: '1.2-2' }} {{ r.session.currency }}</dd>
             </div>
           </dl>
-          @if (r.session.canExtend) {
-            <p class="small muted extend">Pravila zone dozvoljavaju produženje.</p>
-          }
+          <p class="small muted extend">
+            @if (r.session.canExtend) {
+              Pravila zone dozvoljavaju produženje. ·
+            }
+            <a [routerLink]="['/sesije', r.session.id]">Detalji i plaćanje</a>
+          </p>
         </section>
       }
     }

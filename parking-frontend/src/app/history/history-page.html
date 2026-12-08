@@ -32,7 +32,7 @@
             <tbody>
               @for (s of sessions(); track s.id) {
                 <tr>
-                  <td class="plate">{{ s.registration }}</td>
+                  <td class="plate"><a [routerLink]="['/sesije', s.id]">{{ s.registration }}</a></td>
                   <td>{{ s.zoneCode }}</td>
                   <td>{{ s.startAt | date: 'd. M. y. HH:mm' }}</td>
                   <td>{{ s.endAt | date: 'd. M. y. HH:mm' }}</td>

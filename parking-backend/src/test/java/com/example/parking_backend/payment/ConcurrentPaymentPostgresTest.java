@@ -1,5 +1,8 @@
 package com.example.parking_backend.payment;
 
+import com.example.parking_backend.common.ParkingException;
+import com.example.parking_backend.order.CreateOrderRequest;
+import com.example.parking_backend.order.OrderService;
 import com.example.parking_backend.order.OrderStatus;
 import com.example.parking_backend.order.OrderType;
 import com.example.parking_backend.order.ParkingOrder;
@@ -37,7 +40,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 /**
  * Istovremeni ishodi nad pravim PostgreSQL-om (zaključavanje redova, jedinstveni ključevi):
- * isti webhook više puta u isto vreme i istovremene uplate za isto vozilo. Bez Dockera
+ * dupli klik, isti webhook više puta u isto vreme i istovremene uplate za isto vozilo. Bez Dockera
  * se test preskače. ddl-auto=create (ne create-drop) da JVM ne visi na brisanju šeme kad se
  * kontejner već ugasi.
  */
@@ -53,6 +56,7 @@ class ConcurrentPaymentPostgresTest {
     static PostgreSQLContainer postgres = new PostgreSQLContainer("postgres:16-alpine");
 
     @Autowired private PspWebhookService webhooks;
+    @Autowired private OrderService orderService;
     @Autowired private ParkingOrderRepository orders;
     @Autowired private ParkingSessionRepository sessions;
     @Autowired private ReceivedWebhookRepository received;
@@ -154,5 +158,28 @@ class ConcurrentPaymentPostgresTest {
         assertThat(statuses).containsOnlyOnce(OrderStatus.PAID);
         assertThat(statuses).filteredOn(s -> s == OrderStatus.REFUND_PENDING).hasSize(3);
         assertThat(sessionsOf(v)).isEqualTo(1);
+    }
+
+    @Test
+    void istovremeniDupliKlikPraviJednuPorudzbinu() throws Exception {
+        Vehicle v = vehicle();
+        long zoneId = zones.findAll().stream().filter(z -> z.getCode().equals("G1")).findFirst().orElseThrow().getId();
+        // 11:00 po lokalnom vremenu (MutableClock), garaža: 1 h = 100 RSD
+        CreateOrderRequest request = new CreateOrderRequest(zoneId, v.getId(), 60, new BigDecimal("100.00"));
+        List<Callable<Void>> tasks = new ArrayList<>();
+        for (int i = 0; i < THREADS; i++) {
+            tasks.add(() -> {
+                try {
+                    orderService.create(v.getOwner().getId(), request);
+                } catch (ParkingException pspUnavailable) {
+                    // PSP u ovom testu nije dostupan (503): porudžbina ostaje CREATED
+                }
+                return null;
+            });
+        }
+
+        race(tasks);
+
+        assertThat(orders.findAll()).filteredOn(o -> o.getVehicle().getId().equals(v.getId())).hasSize(1);
     }
 }

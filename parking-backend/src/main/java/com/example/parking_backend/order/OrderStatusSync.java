@@ -59,7 +59,8 @@ public class OrderStatusSync {
     /** Reconciler: sve porudžbine bez ishoda kojima je došao red za proveru. */
     public int reconcile() {
         Instant now = clock.instant();
-        List<String> due = orders.findNeedingStatusCheck(now.minus(properties.statusCheckAfter()),
+        List<String> due = orders.findNeedingStatusCheck(now.minus(properties.reconcileMaxAge()),
+                now.minus(properties.statusCheckAfter()),
                 now.minus(properties.statusRecheckEvery()), PageRequest.of(0, BATCH_SIZE));
         int checked = 0;
         for (String merchantOrderId : due) {
@@ -79,7 +80,12 @@ public class OrderStatusSync {
         if (outcome instanceof PspClient.Found found) {
             PaymentOutcomeService.Result result =
                     outcomes.apply(PaymentOutcome.from(found.transaction()), EventSource.PSP_STATUS);
-            log.info("Upit statusa za {}: PSP {} -> {}", merchantOrderId, found.transaction().status(), result);
+            if (result == PaymentOutcomeService.Result.MISMATCH) {
+                log.error("Upit statusa za {}: PSP javlja podatke koji se ne poklapaju sa porudžbinom; "
+                        + "porudžbina ostaje bez ishoda i traži ručnu proveru", merchantOrderId);
+            } else {
+                log.info("Upit statusa za {}: PSP {} -> {}", merchantOrderId, found.transaction().status(), result);
+            }
         } else if (outcome instanceof PspClient.NotFound) {
             if (createdAt.isBefore(now.minus(properties.abandonAfter()))) {
                 transitions.failIfOpen(merchantOrderId, "Plaćanje nije započeto", EventSource.SYSTEM,

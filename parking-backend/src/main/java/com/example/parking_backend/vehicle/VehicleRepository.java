@@ -18,8 +18,8 @@ public interface VehicleRepository extends JpaRepository<Vehicle, Long> {
     Optional<Vehicle> findByIdAndOwnerId(Long id, Long ownerId);
 
     /**
-     * Zaključava vozilo do kraja DB transakcije. Aktivacija sesije ga zaključava, pa dve
-     * istovremene uplate za isto vozilo ne mogu obe da naprave aktivnu sesiju.
+     * Zaključava vozilo do kraja DB transakcije: dve istovremene porudžbine (dupli klik) ili dve
+     * istovremene uplate za isto vozilo se obrađuju jedna za drugom.
      */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT v FROM Vehicle v WHERE v.id = :id")

@@ -40,8 +40,8 @@ Moj deo: `parking-backend` (8085) i `parking-frontend` (4203). Zamenjuju lažni 
 
 | Modul | Komanda | Očekivano |
 | --- | --- | --- |
-| `parking-backend` | `cd parking-backend && ./mvnw test` | 31 test (2 traže Docker) |
-| `parking-frontend` | `cd parking-frontend && npx ng test --watch=false --browsers=ChromeHeadless` | 15 testova |
+| `parking-backend` | `cd parking-backend && ./mvnw test` | 35 testova (3 traže Docker) |
+| `parking-frontend` | `cd parking-frontend && npx ng test --watch=false --browsers=ChromeHeadless` | 17 testova |
 
 ### Ručni scenariji (<http://localhost:4203>)
 
@@ -61,6 +61,7 @@ Test kartice i CVV-ovi su iz uputstva za kartice (`docker compose logs acquirer-
 | j | **Dupli klik** na Plati | Jedna porudžbina u istoriji. Ponovljen zahtev vraća istu porudžbinu i isti link PSP-a. |
 | k | **Druga valuta:** zona P2 (EUR) | Cena u EUR, isti iznos na checkout-u PSP-a. Banka ga konvertuje u RSD. |
 | l | **Webhook kasni:** ugasi parking-backend, plati, pa ga upali posle ~1 min | PSP ponavlja webhook (30 s, 1 min…). Kad parking proradi, sesija se aktivira. Stranica rezultata u međuvremenu prikazuje "Plaćanje se obrađuje". |
+| m | **Detalji parkiranja:** posle (d) Aktivno, pa "Detalji i plaćanje", pa "Proveri plaćanje kod PSP-a" | Vide se vozilo, zona, početak i kraj, iznos, način plaćanja, PSP transakcija i `globalTransactionId`, i trag "Aktivirano: Plaćanje potvrđeno (ORD-…)". Provera: "PSP potvrđuje uplatu (SUCCESS, …)". |
 
 ### Provere bezbednosti
 
@@ -74,6 +75,6 @@ Test kartice i CVV-ovi su iz uputstva za kartice (`docker compose logs acquirer-
 - [ ] `parking_db` napravljena, `parking-backend/.env` popunjen
 - [ ] Adrese povratka u PSP-u na 4203
 - [ ] parking-backend i parking-frontend pokrenuti
-- [ ] `parking-backend`: 31 test; `parking-frontend`: 15 testova
-- [ ] Scenariji a–l
+- [ ] `parking-backend`: 35 testova; `parking-frontend`: 17 testova
+- [ ] Scenariji a–m
 - [ ] Provere bezbednosti

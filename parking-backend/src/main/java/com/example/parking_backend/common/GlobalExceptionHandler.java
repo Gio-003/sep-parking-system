@@ -6,7 +6,6 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.security.access.AccessDeniedException;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.HttpRequestMethodNotSupportedException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
@@ -64,11 +63,6 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ObjectOptimisticLockingFailureException.class)
     public ResponseEntity<ApiError> concurrentChange(ObjectOptimisticLockingFailureException e) {
         return build(HttpStatus.CONFLICT, "Podaci su u međuvremenu promenjeni, pokušajte ponovo", List.of());
-    }
-
-    @ExceptionHandler(AccessDeniedException.class)
-    public ResponseEntity<ApiError> accessDenied(AccessDeniedException e) {
-        return build(HttpStatus.FORBIDDEN, "Pristup nije dozvoljen", List.of());
     }
 
     @ExceptionHandler(NoResourceFoundException.class)
