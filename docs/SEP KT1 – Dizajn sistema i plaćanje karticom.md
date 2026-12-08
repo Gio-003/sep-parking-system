@@ -27,17 +27,19 @@ Ispred PSP-a stoji nginx: završava TLS, raspoređuje zahteve round robinom na b
 
 Svaki servis ima svoju bazu; veze između servisa idu samo preko ID-jeva (MERCHANT\_ORDER\_ID, PSP transaction ID, STAN, PAYMENT\_ID, GLOBAL\_TRANSACTION\_ID). Iznosi se čuvaju kao `DECIMAL(19,4)` ili u najmanjoj jedinici (centi), nikad kao `float`.
 
-**Parking sistem**
+**Parking sistem** (`parking-backend`, baza `parking_db`)
 
 | Entitet | Ključna polja |
 | --- | --- |
-| User | id, email, passwordHash, notifyBeforeMinutes (default 5) |
-| Vehicle | id, userId, registration |
-| ParkingZone | id, naziv, valuta, maxTrajanje, minTrajanje, radnoVremeNaplate, maxProduzenja, produzenjeDozvoljeno |
-| PriceRule | id, zoneId, vremenskiInterval, cenaPoSatu |
-| ParkingOrder | id, merchantOrderId (unique), userId, vehicleId, zoneId, tip (NOVA / PRODUZENJE), parentSessionId, trajanjeMin, amount, currency, status (CREATED, PENDING, PAID, FAILED, EXPIRED, REFUND\_PENDING, REFUNDED), pspTransactionId, globalTransactionId, createdAt |
-| ParkingSession | id, vehicleId, zoneId, startAt, endAt, brojProduzenja, status (ACTIVE, EXPIRED), version (optimističko zaključavanje) |
-| SessionStatusHistory | id, sessionId, stariStatus, noviStatus, razlog, at |
+| AppUser | id, email (unique), fullName, passwordHash (BCrypt), notifyBeforeMinutes (default 5) |
+| Vehicle | id, ownerId, registration (normalizovana, unique po vlasniku), label, active |
+| ParkingZone | id, code, name, currency, minDurationMinutes, maxDurationMinutes, durationStepMinutes, billingDays, billingStart, billingEnd, extensionAllowed, maxExtensions |
+| PriceRule | id, zoneId, fromTime, toTime (može preko ponoći), pricePerHour |
+| ParkingOrder | id, merchantOrderId (unique, nasumičan), userId, vehicleId, zoneId, type (NEW / EXTENSION), parentSessionId, durationMinutes, amount, currency, status (CREATED, PENDING, PAID, FAILED, EXPIRED, REFUND\_PENDING, REFUNDED), statusReason, pspTransactionId, paymentPageUrl, paymentMethod, globalTransactionId, acquirerTimestamp, sessionId, statusCheckedAt, createdAt, version |
+| OrderEvent | id, orderId, fromStatus, toStatus, source (USER, PSP\_INIT, PSP\_WEBHOOK, PSP\_STATUS, SYSTEM), detail, occurredAt |
+| ParkingSession | id, userId, vehicleId, zoneId, initialOrderId, startAt, endAt, extensionCount, amountPaid, currency, pspTransactionId, globalTransactionId, status (ACTIVE, EXPIRED), version (optimističko zaključavanje) |
+| SessionStatusHistory | id, sessionId, fromStatus, toStatus, endAt, reason, occurredAt |
+| ReceivedWebhook | id, eventId (unique), merchantOrderId, status, result, receivedAt |
 
 **PSP**
 
@@ -118,7 +120,7 @@ Stek je određen po kodu studenta 1 u `sep-parking-system`: Java 17 + Spring Boo
 | `card-plugin` | novo | student 2 | Spring Boot servis: init transakcije prema banci, prijem callback-a, STAN |
 | `acquirer-bank` | novo | student 2 | Spring Boot: PaymentRequest, validacija, rezervacija, callback PSP-u; sopstvena baza `bank_db` |
 | `bank-payment-form` | novo | student 2 | Angular stranica forme (`/pay/:paymentId`): logo-i, Luhn, MM/YY, CVV |
-| `parking-backend` / `parking-frontend` | novo | student 3 | parking sistem, sesije, webhook endpoint |
+| `parking-backend` / `parking-frontend` | postoji (grana `parking-and-qr-payment`) | student 3 | parking sistem, obračun cene, sesije, webhook i upit statusa; [README](../parking-backend/README.md), [test](kt1-parking-pokretanje-i-test.md) |
 
 Svaki servis ima svoju bazu u istom PostgreSQL serveru (`sep_db`, `bank_db`, `parking_db`), jer specifikacija traži da PSP i banka budu odvojeni sistemi. Svoj rad otvaraj na posebnoj grani (npr. `card-payment`) granatoj od `development`, ne od `main`.
 

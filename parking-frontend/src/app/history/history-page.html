@@ -1,0 +1,93 @@
+<main class="page">
+  <h1 class="page-title">Istorija</h1>
+
+  <div class="tabs" role="tablist">
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'sessions'" [class.active]="tab() === 'sessions'"
+      (click)="tab.set('sessions')" data-testid="tab-sessions">Parkiranja</button>
+    <button type="button" role="tab" [attr.aria-selected]="tab() === 'payments'" [class.active]="tab() === 'payments'"
+      (click)="tab.set('payments')" data-testid="tab-payments">Plaćanja</button>
+  </div>
+
+  @if (error()) {
+    <section class="card notice" role="alert">{{ error() }}</section>
+  } @else if (sessions() === null) {
+    <section class="card notice" aria-busy="true">Učitavanje…</section>
+  } @else if (tab() === 'sessions') {
+    <section class="card">
+      @if (sessions()!.length === 0) {
+        <p class="empty">Još niste parkirali.</p>
+      } @else {
+        <div class="table-wrap">
+          <table data-testid="sessions">
+            <thead>
+              <tr>
+                <th>Vozilo</th>
+                <th>Zona</th>
+                <th>Početak</th>
+                <th>Kraj</th>
+                <th class="num">Iznos</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (s of sessions(); track s.id) {
+                <tr>
+                  <td class="plate">{{ s.registration }}</td>
+                  <td>{{ s.zoneCode }}</td>
+                  <td>{{ s.startAt | date: 'd. M. y. HH:mm' }}</td>
+                  <td>{{ s.endAt | date: 'd. M. y. HH:mm' }}</td>
+                  <td class="num">{{ s.amountPaid | number: '1.2-2' }} {{ s.currency }}</td>
+                  <td>
+                    <span class="badge" [class.success]="s.status === 'ACTIVE'" [class.neutral]="s.status !== 'ACTIVE'">
+                      {{ s.status === 'ACTIVE' ? 'Aktivno' : 'Isteklo' }}
+                    </span>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  } @else {
+    <section class="card">
+      @if (orders()!.length === 0) {
+        <p class="empty">Nema plaćanja.</p>
+      } @else {
+        <div class="table-wrap">
+          <table data-testid="payments">
+            <thead>
+              <tr>
+                <th>Datum</th>
+                <th>Vozilo</th>
+                <th>Zona</th>
+                <th>Trajanje</th>
+                <th class="num">Iznos</th>
+                <th>Način</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (o of orders(); track o.merchantOrderId) {
+                <tr [attr.title]="o.merchantOrderId">
+                  <td>{{ o.createdAt | date: 'd. M. y. HH:mm' }}</td>
+                  <td class="plate">{{ o.registration }}</td>
+                  <td>{{ o.zoneCode }}</td>
+                  <td>{{ duration(o.durationMinutes) }}</td>
+                  <td class="num">{{ o.amount | number: '1.2-2' }} {{ o.currency }}</td>
+                  <td>{{ o.paymentMethod ?? '—' }}</td>
+                  <td>
+                    <span class="badge" [class]="'badge ' + statusClass[o.status]">{{ statusLabel[o.status] }}</span>
+                    @if (o.statusReason && o.status !== 'PAID') {
+                      <div class="small muted reason">{{ o.statusReason }}</div>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      }
+    </section>
+  }
+</main>

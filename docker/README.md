@@ -79,3 +79,21 @@ nginx kontejneri proveravaju da li služe `config.json`.
 - Svaki servis ima svog korisnika baze. Korisnik plugina ne može da se poveže na `bank_db`, i obrnuto.
 - mTLS portovi, baza i health nisu objavljeni na host.
 - nginx šalje CSP (`script-src 'self'`, `connect-src` samo ka API-ju, `form-action 'none'`, `frame-ancestors 'none'`) i ostala bezbednosna zaglavlja.
+
+## Parking sistem (profil `parking`)
+
+`parking-backend` (8085) i `parking-frontend` (4203) su u profilu `parking`, pa ih `docker compose up` bez profila ne pokreće i ne traži njihove promenljive.
+
+1. U korenski `.env` dodaj `PARKING_DB_PASSWORD`, `PARKING_JWT_SECRET` (najmanje 64 bajta) i tri `PARKING_PSP_*` vrednosti iz PSP-a (vidi `.env.example`).
+2. `parking_db` pravi `docker/postgres/init/20-parking.sh`, ali samo nad praznim volume-om. Za volume napravljen ranije:
+   ```bash
+   docker compose up -d postgres
+   docker compose exec postgres sh /docker-entrypoint-initdb.d/20-parking.sh
+   ```
+3. `docker compose --profile parking up -d --build --wait`
+
+| Ko → koga | Adresa |
+| --- | --- |
+| parking → PSP | `http://host.docker.internal:8080` (Core radi lokalno) |
+| PSP → parking (webhook) | `http://localhost:8085/api/payments/webhook` (objavljen port) |
+| browser | aplikacija `4203`, API `8085` |

@@ -1,0 +1,109 @@
+<main class="page narrow">
+  <h1 class="page-title">Novo parkiranje</h1>
+
+  @switch (state()) {
+    @case ('loading') {
+      <section class="card notice" aria-busy="true" data-testid="loading">Učitavanje…</section>
+    }
+    @case ('failed') {
+      <section class="card notice" role="alert" data-testid="failed">{{ error() }}</section>
+    }
+    @case ('leaving') {
+      <section class="card notice" role="status" data-testid="leaving">
+        <h1>Preusmeravanje na plaćanje…</h1>
+        @if (continueUrl(); as url) {
+          <a class="button" [href]="url" (click)="continueNow($event)">Nastavi</a>
+        }
+      </section>
+    }
+    @default {
+      <section class="card" data-testid="form">
+        <label for="zone">Zona</label>
+        <select id="zone" (change)="onZoneChange($event)" [disabled]="state() !== 'ready'" data-testid="zone">
+          <option value="" [selected]="zoneId() === null">Izaberite zonu</option>
+          @for (z of zones(); track z.id) {
+            <option [value]="z.id" [selected]="z.id === zoneId()">
+              {{ z.code }} · {{ z.name }}{{ z.billingNow ? '' : ' (sada besplatno)' }}
+            </option>
+          }
+        </select>
+        @if (zone(); as z) {
+          <p class="small muted hint">
+            Naplata {{ z.billingHours }}. {{ z.extensionAllowed ? 'Produženje dozvoljeno.' : 'Bez produženja.' }}
+          </p>
+        }
+
+        <label for="vehicle">Vozilo</label>
+        @if (vehicles().length === 0) {
+          <p class="muted" data-testid="no-vehicles">
+            Nemate nijedno vozilo. <a routerLink="/vozila">Dodajte vozilo</a>.
+          </p>
+        } @else {
+          <select id="vehicle" (change)="onVehicleChange($event)" [disabled]="state() !== 'ready'"
+            data-testid="vehicle">
+            <option value="" [selected]="vehicleId() === null">Izaberite vozilo</option>
+            @for (v of vehicles(); track v.id) {
+              <option [value]="v.id" [selected]="v.id === vehicleId()">
+                {{ v.displayRegistration }}{{ v.label ? ' · ' + v.label : '' }}
+              </option>
+            }
+          </select>
+        }
+
+        @if (zone()) {
+          <fieldset class="durations" [disabled]="state() !== 'ready'">
+            <legend>Trajanje</legend>
+            @if (quote(); as q) {
+              @if (q.unavailableReason) {
+                <p class="muted" data-testid="unavailable">{{ q.unavailableReason }}</p>
+              } @else {
+                <div class="options" role="radiogroup">
+                  @for (o of q.options; track o.durationMinutes) {
+                    <button type="button" class="option" role="radio"
+                      [attr.aria-checked]="selected()?.durationMinutes === o.durationMinutes"
+                      [class.chosen]="selected()?.durationMinutes === o.durationMinutes"
+                      [attr.data-duration]="o.durationMinutes" (click)="choose(o)">
+                      <span class="d">{{ duration(o.durationMinutes) }}</span>
+                      <span class="p">{{ o.amount | number: '1.2-2' }} {{ q.currency }}</span>
+                      <span class="e small muted">do {{ o.endAt | date: 'HH:mm' }}</span>
+                    </button>
+                  }
+                </div>
+              }
+            } @else {
+              <p class="muted small" aria-busy="true">Računanje cene…</p>
+            }
+          </fieldset>
+        }
+
+        @if (selected(); as o) {
+          <div class="total" data-testid="total">
+            <span>Za plaćanje</span>
+            <strong data-testid="amount">{{ o.amount | number: '1.2-2' }} {{ quote()?.currency }}</strong>
+          </div>
+          <p class="small muted hint">
+            Parkiranje počinje kad plaćanje bude potvrđeno i traje {{ duration(o.durationMinutes) }}.
+          </p>
+        }
+
+        @if (notice()) {
+          <p class="notice-msg" role="status" data-testid="notice">{{ notice() }}</p>
+        }
+        @if (error()) {
+          <p class="form-error" role="alert" data-testid="error">{{ error() }}</p>
+        }
+
+        <button type="button" class="button full form-actions" [disabled]="!canPay()" (click)="pay()"
+          [attr.aria-busy]="state() === 'paying'" data-testid="pay">
+          @if (state() === 'paying') {
+            Povezivanje sa plaćanjem…
+          } @else if (selected(); as o) {
+            Plati {{ o.amount | number: '1.2-2' }} {{ quote()?.currency }}
+          } @else {
+            Plati
+          }
+        </button>
+      </section>
+    }
+  }
+</main>

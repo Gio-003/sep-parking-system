@@ -1,0 +1,60 @@
+<main class="page narrow">
+  <h1 class="page-title">Moja vozila</h1>
+
+  @if (dobrodosli()) {
+    <section class="card welcome" data-testid="welcome">
+      Nalog je napravljen. Dodajte vozilo, pa
+      <a routerLink="/parkiranje">pokrenite parkiranje</a>.
+    </section>
+  }
+
+  <section class="card">
+    @if (loadError()) {
+      <p class="form-error" role="alert">{{ loadError() }}</p>
+    } @else if (vehicles() === null) {
+      <p class="empty" aria-busy="true">Učitavanje…</p>
+    } @else if (vehicles()!.length === 0) {
+      <p class="empty" data-testid="no-vehicles">Još niste dodali nijedno vozilo.</p>
+    } @else {
+      <ul class="vehicles" data-testid="vehicle-list">
+        @for (v of vehicles(); track v.id) {
+          <li>
+            <div>
+              <span class="plate">{{ v.displayRegistration }}</span>
+              @if (v.label) {
+                <span class="muted small">{{ v.label }}</span>
+              }
+            </div>
+            <button type="button" class="button small danger" (click)="remove(v)"
+              [disabled]="removing() !== null" [attr.data-remove]="v.registration">
+              {{ removing() === v.id ? 'Uklanjanje…' : 'Ukloni' }}
+            </button>
+          </li>
+        }
+      </ul>
+    }
+  </section>
+
+  <section class="card">
+    <h2 class="section-title">Dodaj vozilo</h2>
+    <form [formGroup]="form" (ngSubmit)="add()" novalidate>
+      <label for="registration">Registarska oznaka</label>
+      <input id="registration" formControlName="registration" placeholder="npr. BG 123-AB"
+        autocomplete="off" autocapitalize="characters"
+        [attr.aria-invalid]="form.controls.registration.touched && form.controls.registration.invalid" />
+      @if (form.controls.registration.touched && form.controls.registration.invalid) {
+        <p class="field-error">Oznaka sme da sadrži slova, cifre, razmak i crticu</p>
+      }
+
+      <label for="label">Naziv (opciono)</label>
+      <input id="label" formControlName="label" placeholder="npr. Porodični auto" maxlength="40" />
+
+      @if (error()) {
+        <p class="form-error" role="alert" data-testid="error">{{ error() }}</p>
+      }
+      <button class="button full form-actions" type="submit" [disabled]="saving()" data-testid="add">
+        {{ saving() ? 'Čuvanje…' : 'Dodaj vozilo' }}
+      </button>
+    </form>
+  </section>
+</main>

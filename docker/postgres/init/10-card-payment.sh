@@ -3,8 +3,8 @@
 # svoju bazu). Pokreće se samo pri prvom startu, nad praznim volume-om (docker-entrypoint-initdb.d).
 # Lozinke se predaju kao psql promenljive (:'...'), pa se ne ubacuju u SQL kao tekst.
 #
-# Kolege dodaju svoje baze u zasebnu skriptu u ovom direktorijumu (npr. 20-psp.sh za sep_db,
-# 30-parking.sh za parking_db), po istom obrascu.
+# Kolege dodaju svoje baze u zasebnu skriptu u ovom direktorijumu (npr. 30-psp.sh za sep_db;
+# parking_db pravi 20-parking.sh), po istom obrascu.
 set -eu
 
 : "${BANK_DB_PASSWORD:?BANK_DB_PASSWORD nije postavljen}"

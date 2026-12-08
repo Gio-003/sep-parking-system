@@ -243,8 +243,19 @@ Završni status se više ne menja.
 
 ## Parking potvrđuje
 
-1. Format `merchantOrderId` (predlog: `ORD-<godina>-<redni broj>`) i da je produženje sesije nova porudžbina sa novim ID-em.
-2. Putanja webhook-a u parkingu i port parking backend-a (u primerima `http://localhost:8085/api/payments/webhook`).
-3. Stranice `successUrl`, `failedUrl` i `errorUrl` u parking frontend-u, i obrada `status=pending`.
-4. Parking čuva `pspTransactionId` i status po porudžbini i obrađuje webhook idempotentno (po `eventId` i statusu).
-5. Valuta parkinga je `RSD`.
+Potvrđeno i urađeno u `parking-backend` / `parking-frontend` (student 3):
+
+1. **`merchantOrderId`** je `ORD-<godina>-<12 nasumičnih znakova>`, npr. `ORD-2026-7KQ2M9XA4BFD`. Nasumičan je, kako traži specifikacija ("generiše se nasumično"): ne otkriva broj porudžbina i ne može se pogoditi. Pravi se i čuva **pre** poziva PSP-u. Produženje sesije (KO) je nova porudžbina sa novim ID-em (`ParkingOrder.type = EXTENSION`, `parentSession`).
+2. **Webhook:** `POST http://localhost:8085/api/payments/webhook`. Port parking backend-a je `8085`.
+3. **Stranice povratka** su u parking frontend-u (`4203`): `successUrl` = `http://localhost:4203/placanje/uspeh`, `failedUrl` = `…/placanje/neuspeh`, `errorUrl` = `…/placanje/greska`. Sve tri prikazuju status porudžbine iz parking backend-a, ne iz adrese. Dok ishod nije poznat, prikazuju "Plaćanje se obrađuje" i proveravaju status svake 2 s. Posle 1 min backend sam pita PSP (4). `status=pending` iz adrese se zato ne koristi.
+4. **Idempotencija:** parking čuva `pspTransactionId`, status, `paymentMethod`, `globalTransactionId` i `acquirerTimestamp` po porudžbini.
+   - Primljeni `eventId` se upisuje u istoj DB transakciji kao i obrada (jedinstven ključ), a porudžbina se zaključava pre promene.
+   - Isti događaj više puta, webhook i upit statusa u isto vreme, kao i drugi `eventId` sa istim statusom, ne prave drugu sesiju.
+   - Pre promene se proveravaju `pspTransactionId`, iznos i valuta. Ako se ne poklapaju, parking vraća `200` i ništa ne menja.
+5. **Valuta:** zona određuje valutu. Seed ima RSD zone i jednu EUR zonu (`P2`), da se vidi da sistem radi sa više valuta. Valute su iste kao one koje PSP prima.
+
+Pravila parkinga vezana za plaćanje:
+
+- **Sesija** počinje u trenutku potvrde plaćanja (webhook ili upit statusa) i traje plaćeno trajanje. Cena se fiksira pri kreiranju porudžbine.
+- **Vozilo** može imati samo jednu sesiju koja traje. Ako stigne uspešna uplata za vozilo koje već ima aktivnu sesiju (npr. dva taba), porudžbina ide u `REFUND_PENDING` i nova sesija se ne pravi (refundacija je KO).
+- **Usklađivanje:** porudžbinu bez ishoda starije od 1 min backend proverava upitom statusa, najviše jednom u minuti po porudžbini. Rade to stranica rezultata i reconciler na 60 s. Porudžbinu koju PSP ne zna (init nije stigao) posle 30 min proglašava neuspelom.

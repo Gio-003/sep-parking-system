@@ -1,0 +1,39 @@
+.vehicles {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.vehicles li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+
+.vehicles li:first-child {
+  border-top: none;
+}
+
+.vehicles li div {
+  display: flex;
+  flex-direction: column;
+}
+
+.plate {
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.section-title {
+  font-size: 1.05rem;
+  margin: 0 0 4px;
+}
+
+.welcome {
+  background: var(--success-soft);
+  border-color: transparent;
+  margin-bottom: 16px;
+}
