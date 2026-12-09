@@ -1,12 +1,15 @@
 package com.example.acquirer_bank.service;
 
 import com.example.acquirer_bank.config.PaymentProperties;
+import com.example.acquirer_bank.common.ips.IpsQr;
 import com.example.acquirer_bank.config.PspProperties;
+import com.example.acquirer_bank.config.QrProperties;
 import com.example.acquirer_bank.dto.*;
 import com.example.acquirer_bank.exception.BankException;
 import com.example.acquirer_bank.exception.PaymentGoneException;
 import com.example.acquirer_bank.model.Account;
 import com.example.acquirer_bank.model.BankTransaction;
+import com.example.acquirer_bank.model.PaymentMethod;
 import com.example.acquirer_bank.model.PaymentRequest;
 import com.example.acquirer_bank.model.PaymentRequestStatus;
 import com.example.acquirer_bank.repository.AccountRepository;
@@ -19,6 +22,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.web.util.UriComponentsBuilder;
 
+import java.math.BigDecimal;
+import java.security.SecureRandom;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
@@ -34,6 +39,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 public class PaymentRequestService {
 
+    /** nasumičan deo poziva na broj u QR kodu */
+    private static final SecureRandom REFERENCES = new SecureRandom();
+
     static final String MSG_EXPIRED = "Rok za plaćanje je istekao";
     static final String MSG_USED = "Plaćanje je već pokušano";
 
@@ -44,6 +52,7 @@ public class PaymentRequestService {
     private final PspCallbackClient callbackClient;
     private final PaymentProperties paymentProperties;
     private final PspProperties pspProperties;
+    private final QrProperties qrProperties;
     private final Clock clock;
 
     /** Rezultat kreiranja; {@code created} je false kada je vraćen postojeći (idempotentan) zahtev. */
@@ -54,6 +63,14 @@ public class PaymentRequestService {
      * valutom vraća postojeću formu (ponovljen zahtev PSP-a), a sa drugačijim daje 409.
      */
     public CreateResult create(CreatePaymentRequest request) {
+        return create(request, PaymentMethod.CARD);
+    }
+
+    /**
+     * Isto kao {@link #create(CreatePaymentRequest)}, za dati način plaćanja. Za QR se pri
+     * kreiranju utvrđuju iznos u RSD (kurs banke) i poziv na broj iz QR koda.
+     */
+    public CreateResult create(CreatePaymentRequest request, PaymentMethod method) {
         // Postgres čuva mikrosekunde; bez skraćivanja kasniji upit po pspTimestamp ne bi našao red
         Instant pspTimestamp = request.pspTimestamp().truncatedTo(ChronoUnit.MICROS);
 
@@ -61,12 +78,12 @@ public class PaymentRequestService {
                 .filter(Account::isMerchant)
                 .orElseThrow(() -> new BankException(HttpStatus.NOT_FOUND, "Nepoznat MERCHANT_ID"));
         // nepodržana valuta se odbija odmah, a ne tek kad kupac pošalje karticu
-        exchangeRateProvider.rateFor(request.currency());
+        BigDecimal rate = exchangeRateProvider.rateFor(request.currency());
 
         Optional<PaymentRequest> existing = paymentRequestRepository.findByMerchantIdAndStanAndPspTimestamp(
                 request.merchantId(), request.stan(), pspTimestamp);
         if (existing.isPresent()) {
-            return new CreateResult(toCreateResponse(requireSameRequest(existing.get(), request)), false);
+            return new CreateResult(toCreateResponse(requireSameRequest(existing.get(), request, method)), false);
         }
 
         Instant now = clock.instant();
@@ -78,24 +95,31 @@ public class PaymentRequestService {
                 .currency(request.currency())
                 .createdAt(now)
                 .expiresAt(now.plus(paymentProperties.ttl()))
+                .method(method)
                 .build();
+        if (method == PaymentMethod.QR) {
+            paymentRequest.setExchangeRate(rate);
+            paymentRequest.setAmountRsd(ExchangeRateProvider.convert(request.amount(), rate));
+            paymentRequest.setQrReference(IpsQr.model97(String.format("%012d",
+                    REFERENCES.nextLong(1_000_000_000_000L))));
+        }
         try {
             paymentRequest = paymentRequestRepository.saveAndFlush(paymentRequest);
         } catch (DataIntegrityViolationException e) {
             // isti zahtev je paralelno upisan; jedinstveni ključ je presudio, vraćamo upisani
             PaymentRequest winner = paymentRequestRepository.findByMerchantIdAndStanAndPspTimestamp(
                     request.merchantId(), request.stan(), pspTimestamp).orElseThrow(() -> e);
-            return new CreateResult(toCreateResponse(requireSameRequest(winner, request)), false);
+            return new CreateResult(toCreateResponse(requireSameRequest(winner, request, method)), false);
         }
-        log.info("Kreiran PaymentRequest {} (merchant {}, STAN {}, {} {})", paymentRequest.getPaymentId(),
-                paymentRequest.getMerchantId(), paymentRequest.getStan(),
+        log.info("Kreiran PaymentRequest {} ({}, merchant {}, STAN {}, {} {})", paymentRequest.getPaymentId(),
+                method, paymentRequest.getMerchantId(), paymentRequest.getStan(),
                 paymentRequest.getAmount(), paymentRequest.getCurrency());
         return new CreateResult(toCreateResponse(paymentRequest), true);
     }
 
     /** Podaci za prikaz forme; 410 ako je forma istekla ili iskorišćena. */
     public PaymentFormResponse getForm(UUID paymentId) {
-        PaymentRequest pr = findByPaymentId(paymentId);
+        PaymentRequest pr = findCardRequest(paymentId);
         if (pr.getStatus() != PaymentRequestStatus.CREATED || isPastExpiry(pr, clock.instant())) {
             throw goneException(pr);
         }
@@ -122,6 +146,24 @@ public class PaymentRequestService {
                 .orElseThrow(() -> new BankException(HttpStatus.NOT_FOUND, "Plaćanje nije pronađeno"));
     }
 
+    /** Zahtev za plaćanje karticom; QR zahtev se ne može platiti formom (404, kao da ne postoji). */
+    PaymentRequest findCardRequest(UUID paymentId) {
+        PaymentRequest pr = findByPaymentId(paymentId);
+        if (pr.isQr()) {
+            throw new BankException(HttpStatus.NOT_FOUND, "Plaćanje nije pronađeno");
+        }
+        return pr;
+    }
+
+    /** Zahtev za plaćanje IPS QR kodom; zahtev za karticu nije dostupan kao QR (404). */
+    PaymentRequest findQrRequest(UUID paymentId) {
+        PaymentRequest pr = findByPaymentId(paymentId);
+        if (!pr.isQr()) {
+            throw new BankException(HttpStatus.NOT_FOUND, "Plaćanje nije pronađeno");
+        }
+        return pr;
+    }
+
     /**
      * Izuzetak za formu koja se više ne može koristiti. Ako joj je upravo prošao rok,
      * označava je kao EXPIRED i (samo jednom) javlja PSP-u.
@@ -135,11 +177,14 @@ public class PaymentRequestService {
         return new PaymentGoneException(MSG_EXPIRED, redirectUrl(pr.getPaymentId(), PaymentStatus.EXPIRED));
     }
 
-    private void expireIfDue(PaymentRequest pr) {
+    void expireIfDue(PaymentRequest pr) {
         Instant now = clock.instant();
         if (pr.getStatus() == PaymentRequestStatus.CREATED
                 && paymentRequestRepository.markExpired(pr.getPaymentId(), now)) {
             log.info("PaymentRequest {} je istekao bez pokušaja plaćanja", pr.getPaymentId());
+            if (pr.isQr()) {
+                return; // qr-plugin ishod saznaje upitom statusa; callback ide samo card-plugin-u
+            }
             callbackClient.send(new BankCallback(pr.getMerchantId(), pr.getStan(), pr.getPspTimestamp(),
                     pr.getPaymentId(), PaymentStatus.EXPIRED, null, now));
         }
@@ -170,27 +215,39 @@ public class PaymentRequestService {
 
     /** URL za povratak kupca na PSP. Status je samo za prikaz; PSP mu ne veruje. */
     String redirectUrl(UUID paymentId, PaymentStatus status) {
-        return UriComponentsBuilder.fromUriString(pspProperties.returnUrl())
+        return redirectUrl(pspProperties.returnUrl(), paymentId, status);
+    }
+
+    /** Povratak kupca sa stranice sa QR kodom na qr-plugin. Status je samo za prikaz. */
+    String qrRedirectUrl(UUID paymentId, PaymentStatus status) {
+        return redirectUrl(qrProperties.returnUrl(), paymentId, status);
+    }
+
+    private static String redirectUrl(String returnUrl, UUID paymentId, PaymentStatus status) {
+        return UriComponentsBuilder.fromUriString(returnUrl)
                 .queryParam("paymentId", paymentId)
                 .queryParam("status", status)
                 .build().toUriString();
     }
 
-    private static boolean isPastExpiry(PaymentRequest pr, Instant now) {
+    static boolean isPastExpiry(PaymentRequest pr, Instant now) {
         return !now.isBefore(pr.getExpiresAt());
     }
 
-    private static PaymentRequest requireSameRequest(PaymentRequest existing, CreatePaymentRequest request) {
+    private static PaymentRequest requireSameRequest(PaymentRequest existing, CreatePaymentRequest request,
+                                                     PaymentMethod method) {
         if (existing.getAmount().compareTo(request.amount()) != 0
-                || !existing.getCurrency().equals(request.currency())) {
+                || !existing.getCurrency().equals(request.currency())
+                || existing.isQr() != (method == PaymentMethod.QR)) {
             throw new BankException(HttpStatus.CONFLICT,
-                    "Zahtev sa istim MERCHANT_ID, STAN i PSP_TIMESTAMP već postoji sa drugim iznosom ili valutom");
+                    "Zahtev sa istim MERCHANT_ID, STAN i PSP_TIMESTAMP već postoji sa drugim iznosom, valutom "
+                            + "ili načinom plaćanja");
         }
         return existing;
     }
 
     private CreatePaymentResponse toCreateResponse(PaymentRequest pr) {
-        return new CreatePaymentResponse(pr.getPaymentId(),
-                paymentProperties.formBaseUrl() + pr.getPaymentId(), pr.getExpiresAt());
+        String base = pr.isQr() ? qrProperties.pageBaseUrl() : paymentProperties.formBaseUrl();
+        return new CreatePaymentResponse(pr.getPaymentId(), base + pr.getPaymentId(), pr.getExpiresAt());
     }
 }

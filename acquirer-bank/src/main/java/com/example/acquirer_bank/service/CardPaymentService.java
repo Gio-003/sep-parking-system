@@ -41,7 +41,7 @@ public class CardPaymentService {
     private final Clock clock;
 
     public CardPaymentResponse pay(UUID paymentId, CardPaymentRequest cardData) {
-        PaymentRequest pr = paymentRequestService.findByPaymentId(paymentId);
+        PaymentRequest pr = paymentRequestService.findCardRequest(paymentId);
         if (!paymentRequestRepository.claimAttempt(paymentId, clock.instant())) {
             // drugi pokušaj, dupli klik ili istekla forma; stanje se čita ponovo posle UPDATE-a
             throw paymentRequestService.goneException(paymentRequestService.findByPaymentId(paymentId));

@@ -1,0 +1,55 @@
+<main class="page">
+  <div class="title-row">
+    <h1 class="page-title">Aktivno parkiranje</h1>
+    <a class="button small" routerLink="/parkiranje">Novo parkiranje</a>
+  </div>
+
+  @if (error()) {
+    <section class="card notice" role="alert" data-testid="error">{{ error() }}</section>
+  }
+  @if (running(); as list) {
+    @if (list.length === 0) {
+      <section class="card notice" data-testid="empty">
+        <p class="muted">Nemate aktivno parkiranje.</p>
+        <a class="button" routerLink="/parkiranje">Pokreni parkiranje</a>
+      </section>
+    } @else {
+      @for (r of list; track r.session.id) {
+        <section class="card session" [attr.data-session]="r.session.id">
+          <header class="head">
+            <div>
+              <span class="plate">{{ r.session.registration }}</span>
+              <span class="muted">{{ r.session.zoneCode }} · {{ r.session.zoneName }}</span>
+            </div>
+            <div class="countdown" [class.soon]="expiringSoon(r)">
+              <span class="small muted">Preostalo</span>
+              <strong data-testid="remaining">{{ remaining(r) }}</strong>
+            </div>
+          </header>
+          <dl class="summary">
+            <div>
+              <dt>Početak</dt>
+              <dd>{{ r.session.startAt | date: 'HH:mm' }}</dd>
+            </div>
+            <div>
+              <dt>Ističe</dt>
+              <dd data-testid="end">{{ r.session.endAt | date: 'd. M. HH:mm' }}</dd>
+            </div>
+            <div>
+              <dt>Plaćeno</dt>
+              <dd>{{ r.session.amountPaid | number: '1.2-2' }} {{ r.session.currency }}</dd>
+            </div>
+          </dl>
+          <p class="small muted extend">
+            @if (r.session.canExtend) {
+              Pravila zone dozvoljavaju produženje. ·
+            }
+            <a [routerLink]="['/sesije', r.session.id]">Detalji i plaćanje</a>
+          </p>
+        </section>
+      }
+    }
+  } @else if (!error()) {
+    <section class="card notice" aria-busy="true">Učitavanje…</section>
+  }
+</main>

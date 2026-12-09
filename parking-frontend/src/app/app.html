@@ -1,0 +1,23 @@
+<header class="topbar">
+  <a class="brand" routerLink="/">Parking</a>
+  <nav aria-label="Glavni meni">
+    @if (auth.loggedIn()) {
+      <a routerLink="/parkiranje" routerLinkActive="active" data-testid="nav-new">Parkiraj</a>
+      <a routerLink="/sesije" routerLinkActive="active">Aktivno</a>
+      <a routerLink="/vozila" routerLinkActive="active">Vozila</a>
+      <a routerLink="/istorija" routerLinkActive="active">Istorija</a>
+      <a routerLink="/zone" routerLinkActive="active">Zone</a>
+    } @else {
+      <a routerLink="/zone" routerLinkActive="active">Zone i cene</a>
+      <a routerLink="/prijava" routerLinkActive="active">Prijava</a>
+      <a routerLink="/registracija" routerLinkActive="active">Registracija</a>
+    }
+  </nav>
+  @if (auth.user(); as user) {
+    <div class="account">
+      <span class="who" data-testid="user-name">{{ user.fullName }}</span>
+      <button type="button" class="link" (click)="logout()" data-testid="logout">Odjava</button>
+    </div>
+  }
+</header>
+<router-outlet />

@@ -1,0 +1,28 @@
+<main class="page narrow">
+  <section class="card">
+    <h1 class="page-title">Prijava</h1>
+    <form [formGroup]="form" (ngSubmit)="submit()" novalidate>
+      <label for="email">Email</label>
+      <input id="email" type="email" formControlName="email" autocomplete="username"
+        [attr.aria-invalid]="form.controls.email.touched && form.controls.email.invalid" />
+      @if (form.controls.email.touched && form.controls.email.invalid) {
+        <p class="field-error">Unesite ispravnu email adresu</p>
+      }
+
+      <label for="password">Lozinka</label>
+      <input id="password" type="password" formControlName="password" autocomplete="current-password"
+        [attr.aria-invalid]="form.controls.password.touched && form.controls.password.invalid" />
+
+      @if (error()) {
+        <p class="form-error" role="alert" data-testid="error">{{ error() }}</p>
+      }
+      <button class="button full form-actions" type="submit" [disabled]="submitting()"
+        data-testid="submit">
+        {{ submitting() ? 'Prijava…' : 'Prijavi se' }}
+      </button>
+    </form>
+    <p class="small muted below">
+      Nemate nalog? <a routerLink="/registracija">Registrujte se</a>
+    </p>
+  </section>
+</main>

@@ -1,0 +1,105 @@
+<main class="page narrow">
+  @switch (view()) {
+    @case ('loading') {
+      <section class="card notice" aria-busy="true" data-testid="loading">Učitavanje…</section>
+    }
+    @case ('processing') {
+      <section class="card notice" role="status" aria-busy="true" data-testid="processing">
+        <div class="spinner" aria-hidden="true"></div>
+        <h1>Plaćanje se obrađuje</h1>
+        <p class="muted">Sačekajte potvrdu plaćanja. Ne morate ostati na ovoj stranici: parking se aktivira
+          čim plaćanje bude potvrđeno.</p>
+        @if (error()) {
+          <p class="small muted">{{ error() }}</p>
+        }
+      </section>
+    }
+    @case ('paid') {
+      <section class="card notice result success" data-testid="paid">
+        <h1>Plaćanje je uspešno</h1>
+        <p>Parkiranje je aktivirano.</p>
+      </section>
+    }
+    @case ('refund') {
+      <section class="card notice result warning" data-testid="refund">
+        <h1>Plaćanje je uspelo, ali parking nije aktiviran</h1>
+        <p>{{ order()?.statusReason }}</p>
+      </section>
+    }
+    @case ('failed') {
+      <section class="card notice result failure" data-testid="failed">
+        <h1>Plaćanje nije uspelo</h1>
+        <p>{{ order()?.statusReason ?? 'Plaćanje je odbijeno.' }} Parkiranje nije aktivirano.</p>
+      </section>
+    }
+    @case ('expired') {
+      <section class="card notice result failure" data-testid="expired">
+        <h1>Rok za plaćanje je istekao</h1>
+        <p>Parkiranje nije aktivirano.</p>
+      </section>
+    }
+    @case ('unknown') {
+      <section class="card notice" data-testid="unknown">
+        <h1>Ishod plaćanja još nije poznat</h1>
+        <p class="muted">Status možete proveriti kasnije u istoriji plaćanja. Parking se aktivira čim plaćanje
+          bude potvrđeno.</p>
+      </section>
+    }
+    @case ('notFound') {
+      <section class="card notice" data-testid="not-found">
+        <h1>Porudžbina ne postoji</h1>
+      </section>
+    }
+  }
+
+  @if (order(); as o) {
+    @if (view() !== 'loading' && view() !== 'notFound') {
+      <section class="card" data-testid="details">
+        <dl class="summary">
+          <div>
+            <dt>Vozilo</dt>
+            <dd>{{ o.registration }}</dd>
+          </div>
+          <div>
+            <dt>Zona</dt>
+            <dd>{{ o.zoneCode }} · {{ o.zoneName }}</dd>
+          </div>
+          <div>
+            <dt>Trajanje</dt>
+            <dd>{{ duration(o.durationMinutes) }}</dd>
+          </div>
+          <div>
+            <dt>Iznos</dt>
+            <dd data-testid="amount">{{ o.amount | number: '1.2-2' }} {{ o.currency }}</dd>
+          </div>
+          @if (o.sessionEndAt) {
+            <div>
+              <dt>Parking važi do</dt>
+              <dd data-testid="session-end">{{ o.sessionEndAt | date: 'd. M. HH:mm' }}</dd>
+            </div>
+          }
+        </dl>
+        <p class="small muted ref">Broj porudžbine: {{ o.merchantOrderId }}</p>
+      </section>
+    }
+  }
+
+  <p class="actions">
+    @switch (view()) {
+      @case ('paid') {
+        @if (order()?.sessionId; as sessionId) {
+          <a class="button" [routerLink]="['/sesije', sessionId]" data-testid="to-session">Detalji parkiranja</a>
+        }
+      }
+      @case ('failed') {
+        <a class="button" routerLink="/parkiranje" [queryParams]="retryLink()" data-testid="retry">Pokušaj ponovo</a>
+      }
+      @case ('expired') {
+        <a class="button" routerLink="/parkiranje" [queryParams]="retryLink()" data-testid="retry">Pokušaj ponovo</a>
+      }
+      @default {
+        <a class="button secondary" routerLink="/istorija">Istorija plaćanja</a>
+      }
+    }
+  </p>
+</main>

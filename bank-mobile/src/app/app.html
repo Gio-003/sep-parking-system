@@ -1,0 +1,9 @@
+<header class="bar">
+  <span class="name">mBanka</span>
+  @if (session.fullName(); as name) {
+    <button type="button" class="logout" (click)="logout()" data-testid="logout">Odjava</button>
+  }
+</header>
+<main class="page">
+  <router-outlet />
+</main>

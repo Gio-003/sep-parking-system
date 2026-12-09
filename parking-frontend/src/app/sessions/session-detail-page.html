@@ -1,0 +1,89 @@
+<main class="page">
+  <p class="back"><a routerLink="/sesije">← Aktivno parkiranje</a></p>
+
+  @if (notFound()) {
+    <section class="card notice" data-testid="not-found"><h1>Parkiranje ne postoji</h1></section>
+  } @else if (error()) {
+    <section class="card notice" role="alert">{{ error() }}</section>
+  } @else if (detail(); as d) {
+    <section class="card" data-testid="session">
+      <header class="head">
+        <div>
+          <span class="plate">{{ d.session.registration }}</span>
+          <span class="muted">{{ d.session.zoneCode }} · {{ d.session.zoneName }}</span>
+        </div>
+        @if (d.session.status === 'ACTIVE') {
+          <span class="badge success" data-testid="status">Aktivno</span>
+        } @else {
+          <span class="badge neutral" data-testid="status">Isteklo</span>
+        }
+      </header>
+      <dl class="summary">
+        <div>
+          <dt>Početak</dt>
+          <dd>{{ d.session.startAt | date: 'd. M. y. HH:mm' }}</dd>
+        </div>
+        <div>
+          <dt>Kraj</dt>
+          <dd>{{ d.session.endAt | date: 'd. M. y. HH:mm' }}</dd>
+        </div>
+        <div>
+          <dt>Plaćeno ukupno</dt>
+          <dd>{{ d.session.amountPaid | number: '1.2-2' }} {{ d.session.currency }}</dd>
+        </div>
+      </dl>
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">Plaćanje</h2>
+      @for (p of d.payments; track p.merchantOrderId) {
+        <dl class="ids" data-testid="payment">
+          <dt>Porudžbina</dt>
+          <dd>{{ p.merchantOrderId }} · {{ duration(p.durationMinutes) }} ·
+            {{ p.amount | number: '1.2-2' }} {{ p.currency }} · {{ statusLabel[p.status] }}</dd>
+          <dt>Način plaćanja</dt>
+          <dd>{{ p.paymentMethod ?? '—' }}</dd>
+          <dt>PSP transakcija</dt>
+          <dd class="mono">{{ p.pspTransactionId ?? '—' }}</dd>
+          <dt>Global transaction ID</dt>
+          <dd class="mono" data-testid="gtid">{{ p.globalTransactionId ?? '—' }}</dd>
+          <dt>Vreme kod banke</dt>
+          <dd>{{ p.acquirerTimestamp ? (p.acquirerTimestamp | date: 'd. M. y. HH:mm:ss') : '—' }}</dd>
+        </dl>
+      }
+
+      <button type="button" class="button secondary small" (click)="checkPayment()" [disabled]="checking()"
+        data-testid="check">
+        {{ checking() ? 'Provera…' : 'Proveri plaćanje kod PSP-a' }}
+      </button>
+      @if (check(); as c) {
+        @if (c.confirmed) {
+          <p class="check ok" role="status" data-testid="check-result">
+            PSP potvrđuje uplatu ({{ c.pspStatus }}, {{ c.pspAmount | number: '1.2-2' }} {{ c.pspCurrency }}).
+          </p>
+        } @else {
+          <p class="check bad" role="alert" data-testid="check-result">
+            PSP ne potvrđuje ovu uplatu{{ c.pspStatus ? ' (status ' + c.pspStatus + ')' : '' }}.
+          </p>
+        }
+      }
+      @if (checkError()) {
+        <p class="form-error" role="alert">{{ checkError() }}</p>
+      }
+    </section>
+
+    <section class="card">
+      <h2 class="section-title">Promene</h2>
+      <ol class="history" data-testid="history">
+        @for (h of d.history; track h.occurredAt) {
+          <li>
+            <span class="when">{{ h.occurredAt | date: 'd. M. HH:mm:ss' }}</span>
+            <span>{{ h.toStatus === 'ACTIVE' ? 'Aktivirano' : 'Isteklo' }}: {{ h.reason }}</span>
+          </li>
+        }
+      </ol>
+    </section>
+  } @else {
+    <section class="card notice" aria-busy="true">Učitavanje…</section>
+  }
+</main>

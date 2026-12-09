@@ -2,7 +2,7 @@
 
 card-plugin (Spring Boot, port 8083) je PSP plugin za plaćanje karticom. Jedini on razgovara sa acquirer bankom. Core ne zna ništa o banci, a plugin ne zna ništa o prodavčevim success/failed/error URL-ovima.
 
-Ugovor (a) i (b) je generički, pa ga na isti način implementiraju i QR, PayPal i crypto pluginovi. Razlikuje se samo prefiks putanje (`/card`, `/qr`, ...).
+Ugovor (a) i (b) je generički, pa ga na isti način implementiraju i QR, PayPal i crypto pluginovi. Razlikuje se samo prefiks putanje (`/card`, `/qr`, ...). `qr-plugin` (plaćanje IPS QR kodom) ga implementira sa prefiksom `/qr`, uz `method: "QR"` u (b); vidi [qr-placanje.md](qr-placanje.md).
 
 Ovo je predlog studenta 2. Tačke koje student 1 treba da potvrdi su na kraju, u sekciji "Kolega potvrđuje".
 

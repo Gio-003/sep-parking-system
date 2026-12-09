@@ -76,7 +76,7 @@ class AdminCardConfigApiTest {
 
     @Test
     void adminPodesavaICitaCardKonfiguraciju() throws Exception {
-        assertThat(service.findCardConfig(parking.getId())).isEmpty();
+        assertThat(service.findConfig(parking.getId(), "CARD")).isEmpty();
         mvc.perform(get(PATH, "MRC-parking").header("Authorization", adminToken))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.message").value("CARD podešavanja nisu uneta"));
@@ -90,12 +90,12 @@ class AdminCardConfigApiTest {
                 .andExpect(jsonPath("$.acquirerMerchantId").value("BANK-MRC-PARKING-01"));
         assertThat(clientMethods.findByClientIdAndPaymentMethodCode(parking.getId(), "CARD").orElseThrow()
                 .getConfigJson()).isEqualTo("{\"acquirerMerchantId\":\"BANK-MRC-PARKING-01\"}");
-        assertThat(service.findCardConfig(parking.getId()))
-                .contains(new CardMethodConfig("BANK-MRC-PARKING-01"));
+        assertThat(service.findConfig(parking.getId(), "CARD"))
+                .contains(new AcquirerMethodConfig("BANK-MRC-PARKING-01"));
 
         mvc.perform(putConfig(adminToken, "MRC-parking", "{\"acquirerMerchantId\":\"BANK-2\"}"))
                 .andExpect(status().isOk());
-        assertThat(service.findCardConfig(parking.getId())).contains(new CardMethodConfig("BANK-2"));
+        assertThat(service.findConfig(parking.getId(), "CARD")).contains(new AcquirerMethodConfig("BANK-2"));
     }
 
     @Test
@@ -107,7 +107,7 @@ class AdminCardConfigApiTest {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.fieldErrors[0].field").value("acquirerMerchantId"));
         }
-        assertThat(service.findCardConfig(parking.getId())).isEmpty();
+        assertThat(service.findConfig(parking.getId(), "CARD")).isEmpty();
     }
 
     @Test
@@ -129,7 +129,7 @@ class AdminCardConfigApiTest {
         mvc.perform(put(PATH, "MRC-parking").contentType(MediaType.APPLICATION_JSON)
                         .content("{\"acquirerMerchantId\":\"B-1\"}"))
                 .andExpect(status().isUnauthorized());
-        assertThat(service.findCardConfig(parking.getId())).isEmpty();
+        assertThat(service.findConfig(parking.getId(), "CARD")).isEmpty();
     }
 
     @Test
@@ -139,7 +139,7 @@ class AdminCardConfigApiTest {
         for (String broken : new String[]{"nije json", "{\"acquirerMerchantId\":\"\"}", "{}", "  "}) {
             cpm.setConfigJson(broken);
             clientMethods.save(cpm);
-            assertThat(service.findCardConfig(parking.getId())).isEmpty();
+            assertThat(service.findConfig(parking.getId(), "CARD")).isEmpty();
         }
     }
 }

@@ -24,15 +24,16 @@ public class AdminPaymentMethodConfigController {
         this.service = service;
     }
 
-    @PutMapping("/CARD/config")
-    @Operation(summary = "Bankin MERCHANT_ID klijenta za plaćanje karticom")
-    CardMethodConfig setCard(@PathVariable String merchantId, @Valid @RequestBody CardMethodConfig config) {
-        return service.setCardConfig(merchantId, config);
+    @PutMapping("/{code}/config")
+    @Operation(summary = "Bankin MERCHANT_ID klijenta za plaćanje karticom (CARD) ili QR kodom (QR)")
+    AcquirerMethodConfig set(@PathVariable String merchantId, @PathVariable String code,
+                             @Valid @RequestBody AcquirerMethodConfig config) {
+        return service.setConfig(merchantId, code, config);
     }
 
-    @GetMapping("/CARD/config")
-    @Operation(summary = "Trenutna CARD podešavanja klijenta (404 dok nisu uneta)")
-    CardMethodConfig getCard(@PathVariable String merchantId) {
-        return service.getCardConfig(merchantId);
+    @GetMapping("/{code}/config")
+    @Operation(summary = "Trenutna podešavanja metode klijenta (404 dok nisu uneta)")
+    AcquirerMethodConfig get(@PathVariable String merchantId, @PathVariable String code) {
+        return service.getConfig(merchantId, code);
     }
 }

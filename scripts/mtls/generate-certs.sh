@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Pravi interni CA i sertifikate za mTLS između card-plugin-a i acquirer-bank-e.
+# Pravi interni CA i sertifikate za mTLS između plugin-a (card-plugin, qr-plugin) i acquirer-bank-e.
 #
 #   scripts/mtls/generate-certs.sh [--force] [--out DIR]
 #
@@ -11,7 +11,9 @@
 #   acquirer-bank-truststore.p12   samo CA (PKCS12)
 #   card-plugin-keystore.p12       ključ + sertifikat plugina + lanac (PKCS12)
 #   card-plugin-truststore.p12     samo CA (PKCS12)
-#   passwords.env                  lozinke i putanje, u obliku za .env oba modula
+#   qr-plugin-keystore.p12         klijentski sertifikat qr-plugin-a (add-client-cert.sh)
+#   qr-plugin-truststore.p12       samo CA (PKCS12)
+#   passwords.env                  lozinke i putanje, u obliku za .env modula
 #
 # CA ima kritičan nameConstraints: važi samo za localhost, acquirer-bank, card-plugin i
 # 127.0.0.1. Ako se doda u Windows trust store, ne može da potpiše važeći sertifikat ni za
@@ -145,6 +147,9 @@ EOF
 mkdir -p "$OUT"
 rm -f "$OUT/ca.crt" "$OUT/ca.key" "$OUT/passwords.env" "$OUT"/*.p12
 cp "$NEW"/* "$OUT"/
+
+# qr-plugin samo zove banku: klijentski sertifikat istim CA-om (vidi add-client-cert.sh)
+"$SCRIPT_DIR/add-client-cert.sh" qr-plugin QR --out "$OUT" >/dev/null
 
 echo "Sertifikati su u $OUT"
 echo

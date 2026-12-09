@@ -1,0 +1,11 @@
+# Samo ono što treba za Angular build i nginx; bez node_modules, build izlaza i tajni.
+*
+!package.json
+!package-lock.json
+!angular.json
+!tsconfig.json
+!tsconfig.app.json
+!public/
+!src/
+!docker/
+src/**/*.spec.ts
