@@ -11,8 +11,7 @@ Banka za QR ne šalje callback. Plugin sam proverava konačan status (spec: "PSP
 ## Pokretanje
 
 Potrebna je PostgreSQL baza `qr_plugin_db` i klijentski sertifikat plugina (`certs/qr-plugin-*.p12`).
-- Na novom okruženju sertifikat pravi `scripts/mtls/generate-certs.sh`.
-- Uz postojeći CA ga pravi `scripts/mtls/add-client-cert.sh qr-plugin QR`.
+- Sertifikat pravi `scripts/mtls/generate-certs.sh` (isti služi za HTTPS na 8084 i kao klijentski prema banci).
 
 U Docker-u plugin radi u profilu `qr` (vidi [docker/README.md](../docker/README.md#plaćanje-qr-kodom-profil-qr)), jer je mTLS port banke (9082) dostupan samo u docker mreži.
 

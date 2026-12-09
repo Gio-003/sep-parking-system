@@ -10,7 +10,9 @@ import java.time.Duration;
  * se pokrene i pre registracije u PSP-u (pregled zona, vozila); bez njih plaćanje vraća 503, a
  * webhook 401.
  *
- * @param baseUrl            adresa PSP-a, npr. http://localhost:8080
+ * @param baseUrl            adresa PSP-a, npr. https://localhost:8443
+ * @param sslBundle          SSL bundle čiji truststore proverava sertifikat PSP-a (interni CA);
+ *                           prazno = podrazumevani JDK truststore (testovi)
  * @param merchantId         {@code X-Merchant-Id} (MRC-...)
  * @param apiKey             {@code X-Api-Key}; nikad se ne loguje
  * @param webhookSecret      tajna za proveru {@code X-PSP-Signature}; nikad se ne loguje
@@ -22,6 +24,7 @@ public record PspProperties(
         String merchantId,
         String apiKey,
         String webhookSecret,
+        String sslBundle,
         @DefaultValue("3s") Duration connectTimeout,
         @DefaultValue("10s") Duration readTimeout,
         @DefaultValue("5m") Duration signatureTolerance) {

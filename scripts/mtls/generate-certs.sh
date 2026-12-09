@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Pravi interni CA i sertifikate za mTLS između plugin-a (card-plugin, qr-plugin) i acquirer-bank-e.
+# Pravi interni CA i sertifikate za HTTPS i mTLS svih servisa (banka, plugin-i, PSP, parking, frontend-i).
 #
 #   scripts/mtls/generate-certs.sh [--force] [--out DIR]
 #
@@ -11,13 +11,14 @@
 #   acquirer-bank-truststore.p12   samo CA (PKCS12)
 #   card-plugin-keystore.p12       ključ + sertifikat plugina + lanac (PKCS12)
 #   card-plugin-truststore.p12     samo CA (PKCS12)
-#   qr-plugin-keystore.p12         klijentski sertifikat qr-plugin-a (add-client-cert.sh)
-#   qr-plugin-truststore.p12       samo CA (PKCS12)
+#   qr-plugin-, psp-backend-, parking-backend-keystore/truststore.p12   isto za ostale servise
+#   web.crt, web.key               PEM za frontend-e (ng serve, nginx), samo localhost
 #   passwords.env                  lozinke i putanje, u obliku za .env modula
 #
-# CA ima kritičan nameConstraints: važi samo za localhost, acquirer-bank, card-plugin i
-# 127.0.0.1. Ako se doda u Windows trust store, ne može da potpiše važeći sertifikat ni za
-# jedan drugi domen.
+# CA ima kritičan nameConstraints: važi samo za localhost, 127.0.0.1, host.docker.internal i
+# imena servisa u docker mreži (acquirer-bank, card-plugin, qr-plugin, psp-backend,
+# parking-backend). Ako se doda u trust store (Windows, macOS Keychain), ne može da potpiše
+# važeći sertifikat ni za jedan drugi domen.
 #
 # Traži OpenSSL >= 3.2 (zbog -jdktrust: bez njega Java učita PKCS12 truststore kao prazan).
 
@@ -82,6 +83,10 @@ nameConstraints = critical, @nc
 permitted;DNS.0 = localhost
 permitted;DNS.1 = acquirer-bank
 permitted;DNS.2 = card-plugin
+permitted;DNS.3 = qr-plugin
+permitted;DNS.4 = psp-backend
+permitted;DNS.5 = parking-backend
+permitted;DNS.6 = host.docker.internal
 permitted;IP.0 = 127.0.0.1/255.255.255.255
 EOF
 
@@ -90,7 +95,8 @@ openssl req -x509 -new -key "$NEW/ca.key" -sha256 -days "$CA_DAYS" \
     -config "$WORK/ca.cnf" -extensions v3_ca -out "$NEW/ca.crt"
 
 # ---------- sertifikati servisa ----------
-# $1 = ime servisa (ujedno CN i DNS ime u docker mreži), $2 = prefiks promenljivih za lozinke
+# $1 = ime servisa (ujedno CN i DNS ime u docker mreži), $2 = prefiks promenljivih za lozinke,
+# $3 = dodatno DNS ime (opciono; host.docker.internal za servise koje kontejneri zovu na hostu)
 issue() {
     local name="$1"
     cat > "$WORK/$name.cnf" <<EOF
@@ -106,7 +112,7 @@ keyUsage = critical, digitalSignature
 extendedKeyUsage = serverAuth, clientAuth
 subjectKeyIdentifier = hash
 authorityKeyIdentifier = keyid
-subjectAltName = DNS:localhost, DNS:$name, IP:127.0.0.1
+subjectAltName = DNS:localhost, DNS:$name, ${3:+DNS:$3, }IP:127.0.0.1
 EOF
     openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/$name.key"
     openssl req -new -key "$WORK/$name.key" -config "$WORK/$name.cnf" -out "$WORK/$name.csr"
@@ -129,6 +135,32 @@ EOF
 
 issue acquirer-bank BANK
 issue card-plugin CARD
+issue qr-plugin QR
+issue psp-backend PSP host.docker.internal
+issue parking-backend PARKING host.docker.internal
+
+# ---------- frontend-i (ng serve i nginx u Docker-u): PEM za localhost ----------
+cat > "$WORK/web.cnf" <<EOF
+[req]
+distinguished_name = dn
+prompt = no
+[dn]
+CN = localhost
+O = SEP projekat
+[v3_leaf]
+basicConstraints = critical, CA:false
+keyUsage = critical, digitalSignature
+extendedKeyUsage = serverAuth
+subjectKeyIdentifier = hash
+authorityKeyIdentifier = keyid
+subjectAltName = DNS:localhost, IP:127.0.0.1
+EOF
+openssl ecparam -name prime256v1 -genkey -noout -out "$NEW/web.key"
+openssl req -new -key "$NEW/web.key" -config "$WORK/web.cnf" -out "$WORK/web.csr"
+openssl x509 -req -in "$WORK/web.csr" -CA "$NEW/ca.crt" -CAkey "$NEW/ca.key" \
+    -set_serial "0x$(openssl rand -hex 16)" -days "$LEAF_DAYS" -sha256 \
+    -extfile "$WORK/web.cnf" -extensions v3_leaf -out "$NEW/web.crt" 2>/dev/null
+openssl verify -CAfile "$NEW/ca.crt" "$NEW/web.crt" >/dev/null
 
 cat > "$NEW/passwords.env" <<EOF
 # --- acquirer-bank/.env ---
@@ -142,14 +174,31 @@ CARD_TLS_KEYSTORE=$(java_path "$OUT/card-plugin-keystore.p12")
 CARD_TLS_KEYSTORE_PASSWORD=$CARD_KS_PW
 CARD_TLS_TRUSTSTORE=$(java_path "$OUT/card-plugin-truststore.p12")
 CARD_TLS_TRUSTSTORE_PASSWORD=$CARD_TS_PW
+
+# --- qr-plugin/.env ---
+QR_TLS_KEYSTORE=$(java_path "$OUT/qr-plugin-keystore.p12")
+QR_TLS_KEYSTORE_PASSWORD=$QR_KS_PW
+QR_TLS_TRUSTSTORE=$(java_path "$OUT/qr-plugin-truststore.p12")
+QR_TLS_TRUSTSTORE_PASSWORD=$QR_TS_PW
+
+# --- psp-backend/.env ---
+PSP_TLS_KEYSTORE=$(java_path "$OUT/psp-backend-keystore.p12")
+PSP_TLS_KEYSTORE_PASSWORD=$PSP_KS_PW
+PSP_TLS_TRUSTSTORE=$(java_path "$OUT/psp-backend-truststore.p12")
+PSP_TLS_TRUSTSTORE_PASSWORD=$PSP_TS_PW
+
+# --- parking-backend/.env ---
+PARKING_TLS_KEYSTORE=$(java_path "$OUT/parking-backend-keystore.p12")
+PARKING_TLS_KEYSTORE_PASSWORD=$PARKING_KS_PW
+PARKING_TLS_TRUSTSTORE=$(java_path "$OUT/parking-backend-truststore.p12")
+PARKING_TLS_TRUSTSTORE_PASSWORD=$PARKING_TS_PW
 EOF
 
 mkdir -p "$OUT"
-rm -f "$OUT/ca.crt" "$OUT/ca.key" "$OUT/passwords.env" "$OUT"/*.p12
+rm -f "$OUT/ca.crt" "$OUT/ca.key" "$OUT/passwords.env" "$OUT"/*.p12 "$OUT/web.crt" "$OUT/web.key"
 cp "$NEW"/* "$OUT"/
-
-# qr-plugin samo zove banku: klijentski sertifikat istim CA-om (vidi add-client-cert.sh)
-"$SCRIPT_DIR/add-client-cert.sh" qr-plugin QR --out "$OUT" >/dev/null
+# frontend-i: ng serve i nginx u kontejneru (korisnik 101) čitaju PEM; ključ važi samo za localhost
+chmod 644 "$OUT/web.crt" "$OUT/web.key"
 
 echo "Sertifikati su u $OUT"
 echo

@@ -43,7 +43,7 @@ class MerchantTransactionApiTest {
 
     private static final String API_KEY = "parking-api-key-0123456789abcdefghijklmnop";
     private static final String OTHER_KEY = "drugi-prodavac-kljuc-0123456789abcdefghij";
-    private static final String CHECKOUT_URL = "http://localhost:4202/checkout/";
+    private static final String CHECKOUT_URL = "https://localhost:4202/checkout/";
 
     @Autowired
     private MockMvc mvc;

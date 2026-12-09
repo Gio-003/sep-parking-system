@@ -10,8 +10,8 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 public class WebConfig implements WebMvcConfigurer {
 
     // Adrese sa kojih browser sme da zove API (Angular frontend, Swagger UI).
-    // Podrazumevano su http adrese; u https profilu se prepisuju u application-https.properties.
-    @Value("${psp.cors.allowed-origins:http://localhost:4200,http://localhost:8080}")
+    // Podešavaju se u application.properties (psp.cors.allowed-origins, HTTPS adrese).
+    @Value("${psp.cors.allowed-origins:https://localhost:4200,https://localhost:8443}")
     private String[] allowedOrigins;
 
     @Override

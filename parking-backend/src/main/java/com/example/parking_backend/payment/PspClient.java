@@ -1,6 +1,7 @@
 package com.example.parking_backend.payment;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.boot.ssl.SslBundles;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
@@ -59,13 +60,17 @@ public class PspClient {
     private final PspProperties properties;
     private final RestClient rest;
 
-    public PspClient(PspProperties properties) {
+    public PspClient(PspProperties properties, SslBundles sslBundles) {
         this.properties = properties;
-        HttpClient http = HttpClient.newBuilder()
+        HttpClient.Builder builder = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
                 .connectTimeout(properties.connectTimeout())
-                .followRedirects(HttpClient.Redirect.NEVER)
-                .build();
+                .followRedirects(HttpClient.Redirect.NEVER);
+        if (properties.sslBundle() != null && !properties.sslBundle().isBlank()) {
+            // PSP je na https-u sa sertifikatom internog CA-a
+            builder.sslContext(sslBundles.getBundle(properties.sslBundle()).createSslContext());
+        }
+        HttpClient http = builder.build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(http);
         factory.setReadTimeout(properties.readTimeout());
         this.rest = RestClient.builder().baseUrl(properties.baseUrl()).requestFactory(factory).build();

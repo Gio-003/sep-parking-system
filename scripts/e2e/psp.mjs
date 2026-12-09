@@ -6,10 +6,24 @@
 //       kako je napisan (npr. 250.00), kao JSON broj.
 //   node scripts/e2e/psp.mjs status <merchantOrderId>
 //       GET /api/v1/transactions?merchantOrderId=…
+import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { loadEnv, required } from './env.mjs';
 
+// PSP je na HTTPS-u sa sertifikatom internog CA-a (certs/ca.crt). Node ga čita samo pri startu
+// (NODE_EXTRA_CA_CERTS), pa se skripta jednom ponovo pokreće sa tim podešavanjem.
+const ca = fileURLToPath(new URL('../../certs/ca.crt', import.meta.url));
+if (!process.env.NODE_EXTRA_CA_CERTS && existsSync(ca)) {
+  const run = spawnSync(process.execPath, process.argv.slice(1), {
+    stdio: 'inherit',
+    env: { ...process.env, NODE_EXTRA_CA_CERTS: ca },
+  });
+  process.exit(run.status ?? 1);
+}
+
 const env = loadEnv();
-const base = (env.PSP_URL ?? 'http://localhost:8080').replace(/\/$/, '');
+const base = (env.PSP_URL ?? 'https://localhost:8443').replace(/\/$/, '');
 const headers = {
   'X-Merchant-Id': required(env, 'PARKING_MERCHANT_ID'),
   'X-Api-Key': required(env, 'PARKING_API_KEY'),

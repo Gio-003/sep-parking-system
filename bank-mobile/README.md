@@ -4,11 +4,11 @@ Mobilna aplikacija banke kupca (Angular 20, port **4204**): klijent banke se pri
 
 ```bash
 npm ci
-npx ng serve                                              # http://localhost:4204
+npx ng serve                                              # https://localhost:4204
 npx ng test --watch=false --browsers=ChromeHeadless
 ```
 
-Adresa banke je u `public/config.json` (`{"bankApiUrl": "https://localhost:8082"}`). U Docker-u je piše `docker/05-config-json.sh` iz `API_URL`. Banka mora da dozvoli origin aplikacije (`bank.mobile.origins`, podrazumevano `http://localhost:4204`).
+Adresa banke je u `public/config.json` (`{"bankApiUrl": "https://localhost:8082"}`). U Docker-u je piše `docker/05-config-json.sh` iz `API_URL`. Banka mora da dozvoli origin aplikacije (`bank.mobile.origins`, podrazumevano `https://localhost:4204`).
 
 Test klijenti (banka, profil `dev`): `petar`, `jelena` i `marko`, lozinka `Banka123`. Marko ima 100 RSD, za test odbijanja.
 

@@ -32,7 +32,10 @@
             "production": {
               "optimization": {
                 "scripts": true,
-                "styles": { "minify": true, "inlineCritical": false },
+                "styles": {
+                  "minify": true,
+                  "inlineCritical": false
+                },
                 "fonts": true
               },
               "budgets": [
@@ -69,7 +72,10 @@
           },
           "defaultConfiguration": "development",
           "options": {
-            "port": 4202
+            "port": 4202,
+            "ssl": true,
+            "sslCert": "../certs/web.crt",
+            "sslKey": "../certs/web.key"
           }
         },
         "extract-i18n": {

@@ -20,8 +20,8 @@ Tajne se čitaju iz `card-plugin/.env`, koji se ne commituje (šablon [.env.exam
 | `CARD_DB_PASSWORD` | lozinka za bazu (`CARD_DB_URL` i `CARD_DB_USERNAME` su opcioni) |
 | `PSP_INTERNAL_TOKEN` | zajednička tajna za `X-Internal-Token` sa Core-om, najmanje 32 karaktera |
 | `CARD_BANK_URL` | adresa banke, njen mTLS port (podrazumevano `https://localhost:9082`) |
-| `CARD_CORE_URL` | adresa Core-a za pozive server-server (podrazumevano `http://localhost:8080`) |
-| `CARD_CORE_PUBLIC_URL` | adresa Core-a kako je vidi browser kupca (podrazumevano `http://localhost:8080`) |
+| `CARD_CORE_URL` | adresa Core-a za pozive server-server (podrazumevano `https://localhost:8443`) |
+| `CARD_CORE_PUBLIC_URL` | adresa Core-a kako je vidi browser kupca (podrazumevano `https://localhost:8443`) |
 | `CARD_TLS_KEYSTORE`, `CARD_TLS_KEYSTORE_PASSWORD` | PKCS12 sa ključem i sertifikatom plugina (iz `certs/passwords.env`) |
 | `CARD_TLS_TRUSTSTORE`, `CARD_TLS_TRUSTSTORE_PASSWORD` | PKCS12 sa internim CA-om (iz `certs/passwords.env`) |
 

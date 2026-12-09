@@ -1,6 +1,6 @@
 # psp-checkout
 
-Stranica PSP-a na kojoj kupac bira način plaćanja (Angular 20, port **4202**). Prodavac dobija `paymentPageUrl` = `http://localhost:4202/checkout/{pspTransactionId}` iz `POST /api/v1/transactions` i na njega šalje kupca.
+Stranica PSP-a na kojoj kupac bira način plaćanja (Angular 20, port **4202**). Prodavac dobija `paymentPageUrl` = `https://localhost:4202/checkout/{pspTransactionId}` iz `POST /api/v1/transactions` i na njega šalje kupca.
 
 ## Pokretanje
 
@@ -11,7 +11,7 @@ npm test                                          # Karma/Jasmine
 npx ng test --watch=false --browsers=ChromeHeadless
 ```
 
-Potreban je pokrenut `psp-backend` na `http://localhost:8080`. Adresa se čita pri startu iz `config.json` (`public/config.json`, `{"pspApiUrl": "…"}`), pa isti build radi sa bilo kojom adresom PSP-a. Bez ispravnog `config.json` stranica prikazuje "Servis za plaćanje trenutno nije dostupan" i ne šalje zahteve. CORS za `/checkout/api/**` dozvoljava origin izveden iz `psp.transactions.checkout-url`.
+Potreban je pokrenut `psp-backend` na `https://localhost:8443`. Adresa se čita pri startu iz `config.json` (`public/config.json`, `{"pspApiUrl": "…"}`), pa isti build radi sa bilo kojom adresom PSP-a. Bez ispravnog `config.json` stranica prikazuje "Servis za plaćanje trenutno nije dostupan" i ne šalje zahteve. CORS za `/checkout/api/**` dozvoljava origin izveden iz `psp.transactions.checkout-url`.
 
 ## Ponašanje
 
@@ -31,10 +31,10 @@ Potreban je pokrenut `psp-backend` na `http://localhost:8080`. Adresa se čita p
 
 ```bash
 docker build -t psp-checkout psp-checkout                                    # iz korena repoa
-docker run --rm -p 4202:8080 -e API_URL=http://localhost:8080 psp-checkout
+docker run --rm -p 4202:8080 -e API_URL=https://localhost:8443 psp-checkout
 ```
 
 - Build ide kroz `node:22-alpine`, a statika se servira iz `nginxinc/nginx-unprivileged` (korisnik `nginx`, uid 101, port 8080 u kontejneru).
-- `API_URL` (podrazumevano `http://localhost:8080`) se pri startu upisuje u `config.json` (`docker/05-config-json.sh`) i u CSP `connect-src` (`docker/default.conf.template`). Dozvoljen je samo `http(s)` origin, bez putanje i posebnih znakova; inače kontejner ne startuje.
+- `API_URL` (podrazumevano `https://localhost:8443`) se pri startu upisuje u `config.json` (`docker/05-config-json.sh`) i u CSP `connect-src` (`docker/default.conf.template`). Dozvoljen je samo `http(s)` origin, bez putanje i posebnih znakova; inače kontejner ne startuje.
 - nginx šalje zaglavlja CSP (`script-src 'self'`, `form-action 'none'`, `frame-ancestors 'none'`), `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy: no-referrer` i `Permissions-Policy`. `index.html` i `config.json` se ne keširaju, a heširani JS i CSS se keširaju godinu dana.
 - Production build ne ubacuje kritični CSS inline (`inlineCritical: false`), jer bi njegov `onload` handler blokirao CSP.

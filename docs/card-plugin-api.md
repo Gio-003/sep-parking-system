@@ -48,7 +48,7 @@ Plugin 8083 (Core i browser) i banka 8082 (forma, HTTPS bez klijentskog sertifik
 
 ## Registracija u Core-u
 
-- `PaymentMethod.pluginUrl` (novo polje). Za `CARD` je `http://localhost:8083/card`, a Core zove `{pluginUrl}/api/payments`.
+- `PaymentMethod.pluginUrl` (novo polje). Za `CARD` je `https://localhost:8083/card`, a Core zove `{pluginUrl}/api/payments`.
 - `ClientPaymentMethod.configJson` za `CARD` (vidi (d)).
 
 ## (a) Init: Core → plugin

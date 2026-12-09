@@ -8,7 +8,7 @@ import java.time.Duration;
 /**
  * Veza sa PSP Core-om.
  *
- * @param baseUrl           adresa Core-a za pozive server-server, npr. http://localhost:8080
+ * @param baseUrl           adresa Core-a za pozive server-server, npr. https://localhost:8443
  * @param publicUrl         adresa Core-a kako je vidi browser kupca (povratak posle plaćanja);
  *                          može da se razlikuje od baseUrl (npr. preko nginx-a)
  * @param connectTimeout    timeout za uspostavljanje veze

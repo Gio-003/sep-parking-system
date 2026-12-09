@@ -5,7 +5,10 @@ import com.example.card_plugin.config.InternalAuthProperties;
 import com.example.card_plugin.dto.core.CoreStatusNotification;
 import com.example.card_plugin.model.CoreNotifyResult;
 import com.example.card_plugin.security.InternalTokenFilter;
+import com.example.card_plugin.security.MtlsClientContext;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
@@ -28,12 +31,24 @@ public class CoreClient {
 
     private final RestClient restClient;
 
-    public CoreClient(CoreProperties properties, InternalAuthProperties auth) {
+    @Autowired
+    public CoreClient(CoreProperties properties, InternalAuthProperties auth, ObjectProvider<MtlsClientContext> tls) {
+        this(properties, auth, tls.getIfAvailable());
+    }
+
+    /**
+     * @param tls TLS kontekst sa internim CA-om (isti kao prema banci), za Core na https-u;
+     *            null kad je mTLS isključen (samo testovi, Core na http-u)
+     */
+    public CoreClient(CoreProperties properties, InternalAuthProperties auth, MtlsClientContext tls) {
         // HTTP/1.1 iz istog razloga kao u BankClient-u (h2c upgrade)
-        HttpClient httpClient = HttpClient.newBuilder()
+        HttpClient.Builder builder = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
-                .connectTimeout(properties.connectTimeout())
-                .build();
+                .connectTimeout(properties.connectTimeout());
+        if (tls != null) {
+            builder.sslContext(tls.sslContext()).sslParameters(tls.sslParameters());
+        }
+        HttpClient httpClient = builder.build();
         JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(httpClient);
         factory.setReadTimeout(properties.readTimeout());
         this.restClient = RestClient.builder()

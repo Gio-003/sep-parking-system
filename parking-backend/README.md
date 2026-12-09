@@ -22,12 +22,12 @@ Tajne se čitaju iz `parking-backend/.env` (šablon [.env.example](.env.example)
 | `PARKING_JWT_SECRET` | tajna za JWT korisnika (HS512), **najmanje 64 bajta**: `openssl rand -base64 64`. Bez nje aplikacija ne startuje (osim u profilu `dev`). |
 | `PARKING_PSP_MERCHANT_ID`, `PARKING_PSP_API_KEY` | iz PSP-a, pri registraciji parkinga kao klijenta. Bez njih plaćanje vraća `503`. |
 | `PARKING_PSP_WEBHOOK_SECRET` | tajna za webhook (PSP dashboard, `POST /api/client/webhook/secret`). Bez nje se svaki webhook odbija sa `401`. |
-| `PARKING_PSP_URL` | adresa PSP-a, podrazumevano `http://localhost:8080` |
-| `PARKING_FRONTEND_URL` | origin frontend-a za CORS, podrazumevano `http://localhost:4203` |
+| `PARKING_PSP_URL` | adresa PSP-a, podrazumevano `https://localhost:8443` |
+| `PARKING_FRONTEND_URL` | origin frontend-a za CORS, podrazumevano `https://localhost:4203` |
 
-U PSP-u se za klijenta upisuju `successUrl` `http://localhost:4203/placanje/uspeh`, `failedUrl` `…/placanje/neuspeh`, `errorUrl` `…/placanje/greska` i webhook `http://localhost:8085/api/payments/webhook` (PSP u profilu `dev`, jer je adresa `localhost`).
+U PSP-u se za klijenta upisuju `successUrl` `https://localhost:4203/placanje/uspeh`, `failedUrl` `…/placanje/neuspeh`, `errorUrl` `…/placanje/greska` i webhook `https://localhost:8085/api/payments/webhook` (PSP u profilu `dev`, jer je adresa `localhost`).
 
-Swagger: <http://localhost:8085/swagger-ui.html>. Token iz `/api/auth/login` se upisuje u **Authorize**.
+Swagger: <https://localhost:8085/swagger-ui.html>. Token iz `/api/auth/login` se upisuje u **Authorize**.
 
 ## API
 

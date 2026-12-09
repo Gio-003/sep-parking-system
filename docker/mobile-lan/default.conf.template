@@ -31,6 +31,11 @@ server {
     }
 
     location / {
-        proxy_pass http://bank-mobile:8080;
+        # bank-mobile je na HTTPS-u sa sertifikatom za localhost (interni CA)
+        proxy_pass https://bank-mobile:8080;
+        proxy_ssl_server_name on;
+        proxy_ssl_name localhost;
+        proxy_ssl_verify on;
+        proxy_ssl_trusted_certificate /certs/ca.crt;
     }
 }

@@ -17,7 +17,7 @@ import java.util.UUID;
  */
 @ConfigurationProperties("psp.transactions")
 public record TransactionProperties(
-        @DefaultValue("http://localhost:4202/checkout") String checkoutUrl,
+        @DefaultValue("https://localhost:4202/checkout") String checkoutUrl,
         @DefaultValue("15m") Duration selectionTimeout) {
 
     public TransactionProperties {
