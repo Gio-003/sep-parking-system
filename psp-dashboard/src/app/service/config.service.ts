@@ -5,8 +5,8 @@ import { Injectable } from '@angular/core';
 })
 export class ConfigService {
 
-  private _api_url = 'http://localhost:8080/api';
-  private _auth_url = 'http://localhost:8080/auth';
+  private _api_url = 'https://localhost:8443/api';
+  private _auth_url = 'https://localhost:8443/auth';
   private _user_url = this._api_url + '/user';
 
   private _user_profile_url = this._api_url + '/user/profile';
@@ -45,7 +45,7 @@ export class ConfigService {
     return this._logout_url;
   }
 
-  change_password_url = 'http://localhost:8080/auth/change-password';
+  change_password_url = 'https://localhost:8443/auth/change-password';
 
   private _admin_client_url = this._api_url + '/admin/client';
 
