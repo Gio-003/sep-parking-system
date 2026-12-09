@@ -62,7 +62,13 @@
               "buildTarget": "psp-dashboard:build:development"
             }
           },
-          "defaultConfiguration": "development"
+          "defaultConfiguration": "development",
+          "options": {
+            "port": 4200,
+            "ssl": true,
+            "sslCert": "../certs/web.crt",
+            "sslKey": "../certs/web.key"
+          }
         },
         "extract-i18n": {
           "builder": "@angular/build:extract-i18n"

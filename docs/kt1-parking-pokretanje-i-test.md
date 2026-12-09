@@ -4,9 +4,9 @@ Moj deo: `parking-backend` (8085) i `parking-frontend` (4203). Zamenjuju lažni 
 
 | Servis | Adresa | Gde radi |
 | --- | --- | --- |
-| `parking-frontend` | <http://localhost:4203> | lokalno (`ng serve`) ili Docker (profil `parking`) |
-| `parking-backend` (+ Swagger) | <http://localhost:8085/swagger-ui.html> | lokalno ili Docker (profil `parking`) |
-| `psp-backend` | <http://localhost:8080> | lokalno, profil `dev` |
+| `parking-frontend` | <https://localhost:4203> | lokalno (`ng serve`) ili Docker (profil `parking`) |
+| `parking-backend` (+ Swagger) | <https://localhost:8085/swagger-ui.html> | lokalno ili Docker (profil `parking`) |
+| `psp-backend` | <https://localhost:8443> | lokalno, profil `dev` |
 | servisi za kartice, `psp-checkout` | 8082, 8083, 4201, 4202 | Docker |
 
 ## Deo 1: pokretanje
@@ -21,11 +21,11 @@ Moj deo: `parking-backend` (8085) i `parking-frontend` (4203). Zamenjuju lažni 
    ```
    PUT /api/admin/client/{merchantId}
    {"name":"Parking E2E d.o.o.","contactEmail":"…",
-    "successUrl":"http://localhost:4203/placanje/uspeh",
-    "failedUrl":"http://localhost:4203/placanje/neuspeh",
-    "errorUrl":"http://localhost:4203/placanje/greska"}
+    "successUrl":"https://localhost:4203/placanje/uspeh",
+    "failedUrl":"https://localhost:4203/placanje/neuspeh",
+    "errorUrl":"https://localhost:4203/placanje/greska"}
    ```
-   Webhook ostaje `http://localhost:8085/api/payments/webhook`.
+   Webhook ostaje `https://localhost:8085/api/payments/webhook`.
 5. **Backend i frontend**, svaki u svom terminalu:
    ```bash
    cd parking-backend && ./mvnw spring-boot:run
@@ -43,7 +43,7 @@ Moj deo: `parking-backend` (8085) i `parking-frontend` (4203). Zamenjuju lažni 
 | `parking-backend` | `cd parking-backend && ./mvnw test` | 35 testova (3 traže Docker) |
 | `parking-frontend` | `cd parking-frontend && npx ng test --watch=false --browsers=ChromeHeadless` | 17 testova |
 
-### Ručni scenariji (<http://localhost:4203>)
+### Ručni scenariji (<https://localhost:4203>)
 
 Test kartice i CVV-ovi su iz uputstva za kartice (`docker compose logs acquirer-bank | grep CVV`).
 

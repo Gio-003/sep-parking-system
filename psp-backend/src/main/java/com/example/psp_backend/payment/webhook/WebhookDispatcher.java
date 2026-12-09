@@ -7,7 +7,7 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
-import javax.net.ssl.SSLSocketFactory;
+import com.example.psp_backend.common.tls.OutboundTls;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -61,7 +61,8 @@ public class WebhookDispatcher {
     private final Map<Long, AtomicInteger> inFlightPerClient = new ConcurrentHashMap<>();
 
     public WebhookDispatcher(WebhookDeliveryStore store, ClientWebhookRepository webhooks, WebhookSecretCipher cipher,
-                             WebhookTargetGuard guard, WebhookProperties properties, Clock clock) {
+                             WebhookTargetGuard guard, WebhookProperties properties, Clock clock,
+                             OutboundTls tls) {
         this.store = store;
         this.webhooks = webhooks;
         this.cipher = cipher;
@@ -85,7 +86,7 @@ public class WebhookDispatcher {
             t.setDaemon(true);
             return t;
         });
-        this.sender = new PinnedHttpSender(guard, watchdog, (SSLSocketFactory) SSLSocketFactory.getDefault(),
+        this.sender = new PinnedHttpSender(guard, watchdog, tls.context().getSocketFactory(),
                 Math.max(100, properties.poolSize()), Math.max(20, properties.poolSize()));
     }
 

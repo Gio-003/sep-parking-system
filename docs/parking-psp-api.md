@@ -15,7 +15,7 @@ Pitanja za studenta 3 su na kraju, u sekciji "Parking potvrđuje".
 
 ## Opšta pravila
 
-- Adresa PSP-a je lokalno `http://localhost:8080`. HTTPS dolazi za KO.
+- Adresa PSP-a je lokalno `https://localhost:8443`. HTTPS dolazi za KO.
 - JSON polja su camelCase.
 - Iznos je JSON broj, veći od 0, sa najviše 2 decimale. U Javi uvek `BigDecimal`, nikad `double`.
 - Valuta je ISO 4217: `RSD`, `EUR`, `USD` ili `CHF`.
@@ -38,7 +38,7 @@ Super admin registruje parking kao klijenta PSP-a u PSP dashboard-u. Parking tad
 
 Webhook URL i tajnu za potpis parking podešava sam, ulogovan u PSP dashboard kao klijent:
 
-- `PUT /api/client/webhook` `{"url":"http://localhost:8085/api/payments/webhook"}`
+- `PUT /api/client/webhook` `{"url":"https://localhost:8085/api/payments/webhook"}`
   - URL mora da vodi na javnu adresu. PSP odbija loopback, privatne i link-local adrese (zaštita od SSRF), i pri čuvanju i pri svakom slanju. Lokalno (parking na `localhost`) PSP se pokreće sa profilom `dev`, koji to dozvoljava.
 - `POST /api/client/webhook/secret` vraća novu tajnu, `{"secret":"…"}`. Prikazuje se samo jednom, a stara tajna prestaje da važi.
 
@@ -84,7 +84,7 @@ Odgovor `201 Created`:
   "status": "INITIATED",
   "amount": 250.00,
   "currency": "RSD",
-  "paymentPageUrl": "http://localhost:4202/checkout/3f1c2b9e-6a0d-4c1e-9a43-5b2f0c7d8e11",
+  "paymentPageUrl": "https://localhost:4202/checkout/3f1c2b9e-6a0d-4c1e-9a43-5b2f0c7d8e11",
   "expiresAt": "2026-12-06T10:15:00Z"
 }
 ```
@@ -246,8 +246,8 @@ Završni status se više ne menja.
 Potvrđeno i urađeno u `parking-backend` / `parking-frontend` (student 3):
 
 1. **`merchantOrderId`** je `ORD-<godina>-<12 nasumičnih znakova>`, npr. `ORD-2026-7KQ2M9XA4BFD`. Nasumičan je, kako traži specifikacija ("generiše se nasumično"): ne otkriva broj porudžbina i ne može se pogoditi. Pravi se i čuva **pre** poziva PSP-u. Produženje sesije (KO) je nova porudžbina sa novim ID-em (`ParkingOrder.type = EXTENSION`, `parentSession`).
-2. **Webhook:** `POST http://localhost:8085/api/payments/webhook`. Port parking backend-a je `8085`.
-3. **Stranice povratka** su u parking frontend-u (`4203`): `successUrl` = `http://localhost:4203/placanje/uspeh`, `failedUrl` = `…/placanje/neuspeh`, `errorUrl` = `…/placanje/greska`. Sve tri prikazuju status porudžbine iz parking backend-a, ne iz adrese. Dok ishod nije poznat, prikazuju "Plaćanje se obrađuje" i proveravaju status svake 2 s. Posle 1 min backend sam pita PSP (4). `status=pending` iz adrese se zato ne koristi.
+2. **Webhook:** `POST https://localhost:8085/api/payments/webhook`. Port parking backend-a je `8085`.
+3. **Stranice povratka** su u parking frontend-u (`4203`): `successUrl` = `https://localhost:4203/placanje/uspeh`, `failedUrl` = `…/placanje/neuspeh`, `errorUrl` = `…/placanje/greska`. Sve tri prikazuju status porudžbine iz parking backend-a, ne iz adrese. Dok ishod nije poznat, prikazuju "Plaćanje se obrađuje" i proveravaju status svake 2 s. Posle 1 min backend sam pita PSP (4). `status=pending` iz adrese se zato ne koristi.
 4. **Idempotencija:** parking čuva `pspTransactionId`, status, `paymentMethod`, `globalTransactionId` i `acquirerTimestamp` po porudžbini.
    - Primljeni `eventId` se upisuje u istoj DB transakciji kao i obrada (jedinstven ključ), a porudžbina se zaključava pre promene.
    - Isti događaj više puta, webhook i upit statusa u isto vreme, kao i drugi `eventId` sa istim statusom, ne prave drugu sesiju.

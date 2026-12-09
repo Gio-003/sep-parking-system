@@ -1,9 +1,23 @@
-# nginx za Angular aplikaciju (nginx-unprivileged, port 8080 u kontejneru).
+# nginx za Angular aplikaciju (nginx-unprivileged): HTTPS na 8080 u kontejneru, sertifikat
+# (certs/web.crt, web.key iz scripts/mtls/generate-certs.sh) iz read-only volume-a /certs.
 # ${API_URL} popunjava envsubst pri startu (samo env varijable; nginx promenljive ostaju).
+
+# Docker healthcheck: samo 127.0.0.1 u kontejneru, bez TLS-a, ne objavljuje se
 server {
-    listen 8080;
+    listen 127.0.0.1:8081;
+    location = /health {
+        access_log off;
+        return 200 "ok";
+    }
+}
+
+server {
+    listen 8080 ssl;
     server_name _;
     server_tokens off;
+    ssl_certificate /certs/web.crt;
+    ssl_certificate_key /certs/web.key;
+    ssl_protocols TLSv1.2 TLSv1.3;
     root /usr/share/nginx/html;
     index index.html;
 

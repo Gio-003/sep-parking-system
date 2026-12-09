@@ -10,7 +10,7 @@ Po specifikaciji ("Plaćanje QR kodom"), tok je isti kao za karticu, a razlikuje
 | `acquirer-bank` | 8082 / 9082 | QR zahtev (iznos u RSD po kursu NBS, IPS sadržaj), stranica sa QR kodom, API mobilne aplikacije, rezervacija sa računa klijenta |
 | `bank-payment-form` | 4201 | stranica sa QR kodom, `/qr/:paymentId` |
 | `bank-mobile` | 4204 | mobilna aplikacija banke kupca: prijava, skeniranje, plaćanje |
-| `psp-backend` | 8080 | nudi QR u checkout-u kad je plugin podešen i klijent pretplaćen (isto kao CARD) |
+| `psp-backend` | 8443 | nudi QR u checkout-u kad je plugin podešen i klijent pretplaćen (isto kao CARD) |
 
 ## Tok
 
@@ -47,12 +47,9 @@ Izmenjen QR kod (drugi iznos ili račun) ili kod koji nije vezan za zahtev u ban
 
 ## Pokretanje (uz postojeći tok za karticu)
 
-1. **Sertifikat** `qr-plugin`-a, potpisan postojećim CA-om (ostali sertifikati ostaju):
-   ```bash
-   scripts/mtls/add-client-cert.sh qr-plugin QR
-   ```
+1. **Sertifikati**: `scripts/mtls/generate-certs.sh` (pravi i sertifikat `qr-plugin`-a; vidi [docker/README.md](../docker/README.md#https-u-celom-sistemu)).
 2. **Korenski `.env`**: `QR_DB_PASSWORD`, `QR_INTERNAL_TOKEN` (`openssl rand -hex 24`) i `QR_TLS_KEYSTORE_PASSWORD` / `QR_TLS_TRUSTSTORE_PASSWORD` iz `certs/passwords.env`.
-3. **`psp-backend/.env`**: `PSP_QR_PLUGIN_TOKEN` = ista vrednost kao `QR_INTERNAL_TOKEN`. Zatim restart `psp-backend`-a (u logu: `Plugin za QR: http://localhost:8084/qr`).
+3. **`psp-backend/.env`**: `PSP_QR_PLUGIN_TOKEN` = ista vrednost kao `QR_INTERNAL_TOKEN`. Zatim restart `psp-backend`-a (u logu: `Plugin za QR: https://localhost:8084/qr`).
 4. **Baza i servisi**:
    ```bash
    docker compose up -d postgres
@@ -73,7 +70,7 @@ Test klijenti banke: `petar` (100.000 RSD), `jelena` (50.000 RSD) i `marko` (100
 | # | Koraci | Očekivano |
 | --- | --- | --- |
 | a | Parking → Plati → na checkout-u "Plaćanje QR kodom (IPS)" | stranica banke sa QR kodom, iznos u RSD (za EUR zonu i kurs), odbrojavanje |
-| b | Na http://localhost:4204 prijava kao `petar` → Skeniraj i plati → kamera (ili "Zalepi sadržaj QR koda" iz "Podaci za plaćanje" na stranici banke) → Plati | "Plaćanje je uspešno". Stranica sa QR kodom za 2–3 s pokaže uspeh i vrati kupca u parking aplikaciju, gde je sesija aktivna |
+| b | Na https://localhost:4204 prijava kao `petar` → Skeniraj i plati → kamera (ili "Zalepi sadržaj QR koda" iz "Podaci za plaćanje" na stranici banke) → Plati | "Plaćanje je uspešno". Stranica sa QR kodom za 2–3 s pokaže uspeh i vrati kupca u parking aplikaciju, gde je sesija aktivna |
 | c | Isti QR kod ponovo (drugi telefon ili `jelena`) | "Plaćanje je već pokušano" |
 | d | `marko` plaća 250 RSD | "Plaćanje je odbijeno: nema dovoljno sredstava". Webhook FAILED, nema sesije |
 | e | U zalepljenom kodu promeni iznos (`I:RSD…`) | "Podaci u QR kodu se ne poklapaju sa nalogom za plaćanje" |

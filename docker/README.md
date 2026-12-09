@@ -1,6 +1,33 @@
 # Plaćanje karticom u Docker-u
 
-`docker-compose.yml` u korenu repoa podiže `acquirer-bank`, `card-plugin`, `bank-payment-form`, `psp-checkout` i njihov PostgreSQL. PSP Core (`psp-backend`) za sada radi lokalno na `:8080`. Mesto za servise kolega je označeno komentarom na kraju `docker-compose.yml`.
+`docker-compose.yml` u korenu repoa podiže `acquirer-bank`, `card-plugin`, `bank-payment-form`, `psp-checkout` i njihov PostgreSQL. PSP Core (`psp-backend`) za sada radi lokalno na `https://localhost:8443`. Mesto za servise kolega je označeno komentarom na kraju `docker-compose.yml`.
+
+## HTTPS u celom sistemu
+
+Svi servisi rade preko HTTPS-a, sa sertifikatima koje izdaje interni CA (`scripts/mtls/generate-certs.sh`, izlaz u `certs/`).
+
+| Servis | Adresa | Sertifikat |
+| --- | --- | --- |
+| `psp-backend` (lokalno) | https://localhost:8443 | `psp-backend-keystore.p12` (`PSP_TLS_*` u `psp-backend/.env`) |
+| `parking-backend` | https://localhost:8085 | `parking-backend-keystore.p12` (`PARKING_TLS_*`) |
+| `acquirer-bank` | https://localhost:8082 (mTLS 9082) | `acquirer-bank-keystore.p12` |
+| `card-plugin` / `qr-plugin` | https://localhost:8083 / 8084 (card mTLS 9083) | `card-plugin-` / `qr-plugin-keystore.p12` |
+| frontend-i (dashboard 4200, forma banke 4201, checkout 4202, parking 4203, mobilna 4204) | `https://localhost:<port>` | `web.crt` / `web.key` (`ng serve` i nginx u kontejneru) |
+
+Servisi međusobno veruju internom CA-u:
+- parking → PSP, PSP → plugin-i i webhook, plugin-i → PSP i banka;
+- PSP za webhook veruje i javnim CA-ovima, za prodavce sa javnim sertifikatom.
+
+Kontejneri zovu PSP na hostu preko `https://host.docker.internal:8443`, a to ime je u sertifikatu PSP-a.
+
+Browser veruje sertifikatima kad je CA u trust store-u. Na macOS-u se to radi jednom (posle `generate-certs.sh --force` ponovo):
+
+```bash
+sudo security delete-certificate -c "SEP Internal CA" /Library/Keychains/System.keychain   # stari, ako postoji
+sudo security add-trusted-cert -d -r trustRoot -k /Library/Keychains/System.keychain certs/ca.crt
+```
+
+Na Windows-u: `certutil -user -addstore Root certs\ca.crt`. Posle toga restartuj browser.
 
 ## Portovi i adrese
 
@@ -16,9 +43,9 @@
 | --- | --- |
 | banka → plugin (callback, mTLS) | `https://card-plugin:9083/card/callbacks/bank` |
 | plugin → banka (mTLS) | `https://acquirer-bank:9082` |
-| plugin → Core | `http://host.docker.internal:8080` (Core radi lokalno) |
-| Core → plugin | `http://localhost:8083/card` (podrazumevano u psp-backend-u) |
-| browser | sve na `localhost`: forma `4201` i `8082`, checkout `4202`, povratak `8083` i `8080` |
+| plugin → Core | `https://host.docker.internal:8443` (Core radi lokalno) |
+| Core → plugin | `https://localhost:8083/card` (podrazumevano u psp-backend-u) |
+| browser | sve na `localhost`: forma `4201` i `8082`, checkout `4202`, povratak `8083`, `8084` i `8443`; sve preko HTTPS-a (sertifikat `certs/web.crt` i sertifikati servisa iz `generate-certs.sh`) |
 
 Adrese za kontejner su u profilu `docker` (`application-docker.properties`), a Angular aplikacije adresu API-ja dobijaju iz `API_URL` (upisuje se u `config.json` pri startu).
 
@@ -84,11 +111,11 @@ nginx kontejneri proveravaju da li služe `config.json`.
 
 `qr-plugin` (8084) i `bank-mobile` (4204) su u profilu `qr`. Uputstvo i ručni test su u [docs/qr-placanje.md](../docs/qr-placanje.md).
 
-1. U korenski `.env` dodaj `QR_DB_PASSWORD`, `QR_INTERNAL_TOKEN` i `QR_TLS_*_PASSWORD` (vidi `.env.example`). Sertifikat pravi `scripts/mtls/add-client-cert.sh qr-plugin QR`.
+1. U korenski `.env` dodaj `QR_DB_PASSWORD`, `QR_INTERNAL_TOKEN` i `QR_TLS_*_PASSWORD` (vidi `.env.example`). Sertifikat `qr-plugin`-a pravi `scripts/mtls/generate-certs.sh`.
 2. `qr_plugin_db` pravi `docker/postgres/init/15-qr-plugin.sh`, samo nad praznim volume-om. Za postojeći volume: `docker compose up -d postgres && docker compose exec postgres sh /docker-entrypoint-initdb.d/15-qr-plugin.sh`.
 3. `docker compose --profile qr up -d --build --wait`
 
-qr-plugin zove banku preko mTLS porta u docker mreži (`https://acquirer-bank:9082`, CN `qr-plugin`), a Core preko `host.docker.internal:8080`.
+qr-plugin zove banku preko mTLS porta u docker mreži (`https://acquirer-bank:9082`, CN `qr-plugin`), a Core preko `https://host.docker.internal:8443`.
 
 ## Parking sistem (profil `parking`)
 
@@ -104,6 +131,6 @@ qr-plugin zove banku preko mTLS porta u docker mreži (`https://acquirer-bank:90
 
 | Ko → koga | Adresa |
 | --- | --- |
-| parking → PSP | `http://host.docker.internal:8080` (Core radi lokalno) |
-| PSP → parking (webhook) | `http://localhost:8085/api/payments/webhook` (objavljen port) |
+| parking → PSP | `https://host.docker.internal:8443` (Core radi lokalno) |
+| PSP → parking (webhook) | `https://localhost:8085/api/payments/webhook` (objavljen port) |
 | browser | aplikacija `4203`, API `8085` |

@@ -6,12 +6,12 @@ Servisi za kartice rade u Docker-u, a `psp-backend` i lažni parking lokalno. De
 
 | Servis | Adresa | Gde radi |
 | --- | --- | --- |
-| `psp-backend` (Core + Swagger) | <http://localhost:8080/swagger-ui.html> | lokalno |
-| `psp-checkout` | <http://localhost:4202> | Docker |
-| `card-plugin` | <http://localhost:8083> | Docker |
+| `psp-backend` (Core + Swagger) | <https://localhost:8443/swagger-ui.html> | lokalno |
+| `psp-checkout` | <https://localhost:4202> | Docker |
+| `card-plugin` | <https://localhost:8083> | Docker |
 | `acquirer-bank` (API za formu) | <https://localhost:8082> | Docker |
-| `bank-payment-form` | <http://localhost:4201> | Docker |
-| lažni parking | <http://localhost:8085> | lokalno |
+| `bank-payment-form` | <https://localhost:4201> | Docker |
+| lažni parking | <https://localhost:8085> | lokalno |
 
 ---
 
@@ -73,24 +73,24 @@ cd psp-backend
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev
 ```
 
-Profil `dev` je obavezan, jer samo on dozvoljava webhook na `localhost`. Ako Windows firewall pita za `java.exe`, dozvoli privatne mreže: plugin iz Docker-a javlja status Core-u preko `host.docker.internal:8080`.
+Profil `dev` je obavezan, jer samo on dozvoljava webhook na `localhost`. Ako Windows firewall pita za `java.exe`, dozvoli privatne mreže: plugin iz Docker-a javlja status Core-u preko `host.docker.internal:8443`.
 
 ### 6. Podešavanje klijenta (jednom, preko Swagger-a)
 
-Na <http://localhost:8080/swagger-ui.html>. Token se unosi preko dugmeta **Authorize**, samo vrednost tokena bez `Bearer`.
+Na <https://localhost:8443/swagger-ui.html>. Token se unosi preko dugmeta **Authorize**, samo vrednost tokena bez `Bearer`.
 
 1. `POST /auth/login` kao `superadmin` (lozinka je `app.admin.password` u `psp-backend/src/main/resources/application.properties`) → `accessToken` u Authorize.
 2. `POST /api/admin/client` sa `{"name":"Parking E2E d.o.o.","contactEmail":"<tvoj email>","username":"parking-e2e"}`. Zapiši `merchantId`, `apiKey` i `temporaryPassword` (prikazuju se samo jednom).
 3. `PUT /api/admin/client/{merchantId}` sa adresama povratka:
    ```json
    {"name":"Parking E2E d.o.o.","contactEmail":"<tvoj email>",
-    "successUrl":"http://localhost:8085/placanje/uspeh",
-    "failedUrl":"http://localhost:8085/placanje/neuspeh",
-    "errorUrl":"http://localhost:8085/placanje/greska"}
+    "successUrl":"https://localhost:8085/placanje/uspeh",
+    "failedUrl":"https://localhost:8085/placanje/neuspeh",
+    "errorUrl":"https://localhost:8085/placanje/greska"}
    ```
 4. `PUT /api/admin/clients/{merchantId}/payment-methods/CARD/config` sa `{"acquirerMerchantId":"BANK-MRC-PARKING-01"}`.
 5. Logout, pa `POST /auth/login` kao `parking-e2e` sa `temporaryPassword` → novi token u Authorize.
-6. `PUT /api/client/webhook` sa `{"url":"http://localhost:8085/api/payments/webhook"}`.
+6. `PUT /api/client/webhook` sa `{"url":"https://localhost:8085/api/payments/webhook"}`.
 7. `POST /api/client/webhook/secret` → zapiši `secret` (`whsec_…`).
 8. `cp scripts/e2e/.env.example scripts/e2e/.env` i upiši `PARKING_MERCHANT_ID`, `PARKING_API_KEY`, `PARKING_WEBHOOK_SECRET`.
 

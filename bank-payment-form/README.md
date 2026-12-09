@@ -1,6 +1,6 @@
 # bank-payment-form
 
-Forma za plaćanje karticom koju servira acquirer banka (Angular 20, port **4201**). Kupac dolazi na `PAYMENT_URL` = `http://localhost:4201/pay/{paymentId}`.
+Forma za plaćanje karticom koju servira acquirer banka (Angular 20, port **4201**). Kupac dolazi na `PAYMENT_URL` = `https://localhost:4201/pay/{paymentId}`.
 
 ## Pokretanje
 
@@ -11,7 +11,7 @@ npm test                                          # Karma/Jasmine
 npx ng test --watch=false --browsers=ChromeHeadless
 ```
 
-Potreban je pokrenut `acquirer-bank` na `https://localhost:8082`. Adresa se čita pri startu iz `config.json` (`public/config.json`, `{"bankApiUrl": "…"}`), pa isti build radi sa bilo kojom adresom banke. Bez ispravnog `config.json` (samo `http(s)`, bez query-ja i kredencijala) forma prikazuje "Banka trenutno nije dostupna" i ne šalje zahteve. CORS u banci dozvoljava origin `http://localhost:4201`.
+Potreban je pokrenut `acquirer-bank` na `https://localhost:8082`. Adresa se čita pri startu iz `config.json` (`public/config.json`, `{"bankApiUrl": "…"}`), pa isti build radi sa bilo kojom adresom banke. Bez ispravnog `config.json` (samo `http(s)`, bez query-ja i kredencijala) forma prikazuje "Banka trenutno nije dostupna" i ne šalje zahteve. CORS u banci dozvoljava origin `https://localhost:4201`.
 
 Sertifikat banke potpisuje interni CA, pa browser mora da mu veruje. Inače zahtevi ka 8082 tiho padaju i forma prikazuje grešku. CA se dodaje u trust store (i kasnije uklanja) kako je opisano u [acquirer-bank/README.md](../acquirer-bank/README.md#ca-u-windows-trust-store-u-za-formu-u-browseru). Posle dodavanja restartuj browser.
 

@@ -1,6 +1,6 @@
 # psp-backend
 
-PSP Core (Spring Boot 4, Java 17, port **8080**). Ima dva dela:
+PSP Core (Spring Boot 4, Java 17, port **8443**). Ima dva dela:
 
 - **dashboard API** (`controller`, `service`, …): prijava, super admin upravlja klijentima, klijent upravlja svojim načinima plaćanja. Koristi ga `psp-dashboard` (4200).
 - **transakcije** (paket `payment`): prodavac (parking) pokreće plaćanje, kupac bira način plaćanja na `psp-checkout` (4202), plugin javlja ishod, PSP šalje webhook prodavcu.
@@ -17,7 +17,7 @@ Ugovori:
 Potrebna je PostgreSQL baza `sep_db` na `localhost:5432` (pristupni podaci u `src/main/resources/application.properties`; šemu pravi Hibernate, `ddl-auto=update`).
 
 ```bash
-./mvnw spring-boot:run                                  # :8080, Swagger na /swagger-ui.html
+./mvnw spring-boot:run                                  # https://localhost:8443, Swagger na /swagger-ui.html
 ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # kad je webhook prodavca na localhost-u
 ./mvnw test                                             # H2 + Testcontainers Postgres (bez Dockera se preskaču)
 ./mvnw clean test                                       # ako testovi javljaju "Unresolved compilation problem"
@@ -29,8 +29,8 @@ Aplikaciju pokretati iz `psp-backend/`, jer se `.env` traži u radnom direktorij
 | --- | --- |
 | `PSP_CARD_PLUGIN_TOKEN` | zajednička tajna sa card-plugin-om (`X-Internal-Token`, u oba smera), ista kao njegov `PSP_INTERNAL_TOKEN`. Bez nje se kartica ne nudi u checkout-u |
 | `PSP_WEBHOOK_KEY` | AES-256 ključ (base64 od 32 bajta, `openssl rand -base64 32`) kojim se šifruju webhook tajne klijenata. Bez njega tajna ne može da se napravi (`503`); neispravan ključ sprečava start. Promena ključa poništava sve sačuvane tajne |
-| `PSP_CARD_PLUGIN_URL` | opciono, podrazumevano `http://localhost:8083/card` |
-| `PSP_CHECKOUT_URL` | opciono, podrazumevano `http://localhost:4202/checkout`. Iz njega se izvodi i CORS origin za `/checkout/api/**` |
+| `PSP_CARD_PLUGIN_URL` | opciono, podrazumevano `https://localhost:8083/card` |
+| `PSP_CHECKOUT_URL` | opciono, podrazumevano `https://localhost:4202/checkout`. Iz njega se izvodi i CORS origin za `/checkout/api/**` |
 
 Obe tajne su opcione da bi dashboard radio i bez `.env`.
 

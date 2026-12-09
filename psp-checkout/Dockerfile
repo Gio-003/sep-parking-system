@@ -15,7 +15,7 @@ RUN npx ng build --configuration production
 
 FROM nginxinc/nginx-unprivileged:1.29-alpine
 ENV CONFIG_KEY=pspApiUrl
-ENV API_URL=http://localhost:8080
+ENV API_URL=https://localhost:8443
 COPY docker/default.conf.template /etc/nginx/templates/default.conf.template
 COPY --chmod=755 docker/05-config-json.sh /docker-entrypoint.d/05-config-json.sh
 COPY --from=build /src/dist/psp-checkout/browser /usr/share/nginx/html

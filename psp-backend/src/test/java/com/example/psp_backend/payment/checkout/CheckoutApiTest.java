@@ -315,14 +315,14 @@ class CheckoutApiTest {
     @Test
     void corsDozvoljavaSamoCheckoutOrigin() throws Exception {
         mvc.perform(options("/checkout/api/{id}/methods/CARD", tx.getPspTransactionId())
-                        .header("Origin", "http://localhost:4202")
+                        .header("Origin", "https://localhost:4202")
                         .header("Access-Control-Request-Method", "POST"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4202"))
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://localhost:4202"))
                 .andExpect(header().doesNotExist("Access-Control-Allow-Credentials"));
-        mvc.perform(get("/checkout/api/{id}", tx.getPspTransactionId()).header("Origin", "http://localhost:4202"))
+        mvc.perform(get("/checkout/api/{id}", tx.getPspTransactionId()).header("Origin", "https://localhost:4202"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4202"));
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://localhost:4202"));
 
         mvc.perform(options("/checkout/api/{id}", tx.getPspTransactionId())
                         .header("Origin", "http://evil.example")
@@ -330,10 +330,10 @@ class CheckoutApiTest {
                 .andExpect(status().isForbidden());
         // dashboard (4200) i dalje radi na svojim putanjama
         mvc.perform(options("/api/client/webhook")
-                        .header("Origin", "http://localhost:4200")
+                        .header("Origin", "https://localhost:4200")
                         .header("Access-Control-Request-Method", "PUT"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Access-Control-Allow-Origin", "http://localhost:4200"));
+                .andExpect(header().string("Access-Control-Allow-Origin", "https://localhost:4200"));
     }
 
     @Test

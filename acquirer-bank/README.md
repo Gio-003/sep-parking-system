@@ -183,12 +183,12 @@ Iznos se ne šalje, banka ga čita iz svoje baze.
 
 | Svojstvo | Podrazumevano | Env |
 | --- | --- | --- |
-| `bank.payment.form-base-url` | `http://localhost:4201/pay/` | `BANK_PAYMENT_FORM_URL` |
-| `bank.payment.form-origins` (CORS za `/bank/pay/**`) | `http://localhost:4201` | `BANK_PAYMENT_FORM_ORIGINS` |
+| `bank.payment.form-base-url` | `https://localhost:4201/pay/` | `BANK_PAYMENT_FORM_URL` |
+| `bank.payment.form-origins` (CORS za `/bank/pay/**`) | `https://localhost:4201` | `BANK_PAYMENT_FORM_ORIGINS` |
 | `bank.payment.ttl` | `15m` | |
 | `bank.payment.processing-timeout` | `2m` | |
 | `bank.psp.callback-url` | `https://localhost:9083/card/callbacks/bank` (mTLS port plugina) | `BANK_PSP_CALLBACK_URL` |
-| `bank.psp.return-url` | `http://localhost:8083/card/return` | `BANK_PSP_RETURN_URL` |
+| `bank.psp.return-url` | `https://localhost:8083/card/return` | `BANK_PSP_RETURN_URL` |
 | `bank.mtls.port` | `9082` | |
 | `bank.mtls.allowed-clients` | `card-plugin` | |
 | `bank.mtls.enabled` | `true` (isključuje se samo u testovima; bez ispravnog SSL bundle-a aplikacija ne startuje) | |

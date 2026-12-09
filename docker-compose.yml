@@ -10,7 +10,8 @@
 # promenljive:
 #   docker compose --profile qr --profile parking up -d --build
 #
-# Objavljeno na host: 8082 (forma banke, HTTPS), 8083 (plugin: Core i povratak kupca), 4201, 4202;
+# Sve je HTTPS (sertifikati: scripts/mtls/generate-certs.sh). Objavljeno na host: 8082 (banka),
+# 8083 (card-plugin: Core i povratak kupca), 4201 (forma banke), 4202 (checkout);
 # sa profilom qr i 8084 (qr-plugin: Core i povratak kupca) i 4204 (mobilna aplikacija banke);
 # sa profilom parking i 8085 (parking API i webhook PSP-a) i 4203 (parking aplikacija).
 # mTLS portovi 9082 i 9083, baza i health portovi su samo u docker mreži / u kontejneru.
@@ -94,6 +95,8 @@ services:
   bank-payment-form:
     build: ./bank-payment-form
     image: sep-parking/bank-payment-form:local
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro          # web.crt, web.key (HTTPS)
     environment:
       API_URL: https://localhost:8082      # adresa banke kako je vidi browser kupca
     ports:
@@ -102,7 +105,7 @@ services:
       acquirer-bank:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
       interval: 10s
       timeout: 3s
       retries: 3
@@ -110,12 +113,14 @@ services:
   psp-checkout:
     build: ./psp-checkout
     image: sep-parking/psp-checkout:local
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro          # web.crt, web.key (HTTPS)
     environment:
-      API_URL: http://localhost:8080       # PSP Core kako ga vidi browser kupca (Core radi lokalno)
+      API_URL: https://localhost:8443      # PSP Core kako ga vidi browser kupca (Core radi lokalno)
     ports:
       - "4202:8080"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
       interval: 10s
       timeout: 3s
       retries: 3
@@ -154,12 +159,14 @@ services:
     profiles: [qr]
     build: ./bank-mobile
     image: sep-parking/bank-mobile:local
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro          # web.crt, web.key (HTTPS)
     environment:
       API_URL: https://localhost:8082      # banka kako je vidi browser telefona/laptopa
     ports:
       - "4204:8080"
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
       interval: 10s
       timeout: 3s
       retries: 3
@@ -197,7 +204,12 @@ services:
       PARKING_PSP_API_KEY: ${PARKING_PSP_API_KEY:-}
       PARKING_PSP_WEBHOOK_SECRET: ${PARKING_PSP_WEBHOOK_SECRET:-}
       # browser origin parking aplikacije (CORS)
-      PARKING_FRONTEND_URL: http://localhost:4203
+      PARKING_FRONTEND_URL: https://localhost:4203
+      # HTTPS: lozinke keystore-a iz certs/passwords.env (PARKING_TLS_*)
+      PARKING_TLS_KEYSTORE_PASSWORD: ${PARKING_TLS_KEYSTORE_PASSWORD:-}
+      PARKING_TLS_TRUSTSTORE_PASSWORD: ${PARKING_TLS_TRUSTSTORE_PASSWORD:-}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
     ports:
       - "8085:8085"          # API za parking-frontend i webhook PSP-a (Core šalje na localhost:8085)
     extra_hosts:
@@ -217,24 +229,27 @@ services:
     profiles: [parking]
     build: ./parking-frontend
     image: sep-parking/parking-frontend:local
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro          # web.crt, web.key (HTTPS)
     environment:
-      API_URL: http://localhost:8085       # parking-backend kako ga vidi browser korisnika
+      API_URL: https://localhost:8085      # parking-backend kako ga vidi browser korisnika
     ports:
       - "4203:8080"
     depends_on:
       parking-backend:
         condition: service_healthy
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8080/config.json"]
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
       interval: 10s
       timeout: 3s
       retries: 3
 
   # --- Mesto za servise kolega (ne dodaje se u ovom koraku) ---
-  # psp-backend:    PSP Core (sep_db). Kad pređe ovde: card-plugin dobija CARD_CORE_URL=http://psp-backend:8080
-  #                 (pa extra_hosts više ne treba), a Core PSP_CARD_PLUGIN_URL=http://card-plugin:8083/card.
-  #                 Browser i dalje ide na localhost (psp-checkout API_URL, CARD_CORE_PUBLIC_URL).
-  #                 Tada i parking-backend dobija PARKING_PSP_URL=http://psp-backend:8080.
+  # psp-backend:    PSP Core (sep_db). Kad pređe ovde: plugin-i dobijaju CARD_CORE_URL / QR_CORE_URL=
+  #                 https://psp-backend:8443 (pa extra_hosts više ne treba), a Core
+  #                 PSP_CARD_PLUGIN_URL=https://card-plugin:8083/card i PSP_QR_PLUGIN_URL=https://qr-plugin:8084/qr.
+  #                 Browser i dalje ide na localhost (psp-checkout API_URL, *_CORE_PUBLIC_URL).
+  #                 Tada i parking-backend dobija PARKING_PSP_URL=https://psp-backend:8443.
   # psp-dashboard:  Angular dashboard (4200), po uzoru na psp-checkout (nginx + config.json).
   # Baza sep_db: posebna init skripta u docker/postgres/init (svoj korisnik po servisu).
 

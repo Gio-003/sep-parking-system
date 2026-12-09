@@ -75,7 +75,10 @@
           },
           "defaultConfiguration": "development",
           "options": {
-            "port": 4204
+            "port": 4204,
+            "ssl": true,
+            "sslCert": "../certs/web.crt",
+            "sslKey": "../certs/web.key"
           }
         },
         "extract-i18n": {

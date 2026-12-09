@@ -6,7 +6,7 @@ Ceo tok sa lažnim parkingom: parking → PSP (`psp-backend`) → `psp-checkout`
 | --- | --- | --- |
 | `acquirer-bank` | 8082 HTTPS (forma), 9082 mTLS (API) | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` |
 | `card-plugin` | 8083 HTTP (Core, browser), 9083 mTLS (callback banke) | isto |
-| `psp-backend` | 8080 | isto (profil `dev` je **obavezan**, vidi korak 4) |
+| `psp-backend` | 8443 (HTTPS) | isto (profil `dev` je **obavezan**, vidi korak 4) |
 | `bank-payment-form` | 4201 | `npm start` |
 | `psp-checkout` | 4202 | `npm start` |
 | lažni parking | 8085 | `node scripts/e2e/fake-parking.mjs` |
@@ -66,7 +66,7 @@ Servis se gasi sa `Ctrl+C` u njegovom terminalu. Na Windows-u gašenje samo rodi
 
 ## 5. Podešavanje klijenta preko Swagger-a (jednom)
 
-Swagger: <http://localhost:8080/swagger-ui.html>. Token se unosi preko dugmeta **Authorize** (samo token, bez reči `Bearer`).
+Swagger: <https://localhost:8443/swagger-ui.html>. Token se unosi preko dugmeta **Authorize** (samo token, bez reči `Bearer`).
 
 1. `POST /auth/login` kao super admin: `{"username":"superadmin","password":"<app.admin.password iz psp-backend/src/main/resources/application.properties>"}`. Iz odgovora uzmi `accessToken` i unesi ga u Authorize.
 2. `POST /api/admin/client`:
@@ -78,13 +78,13 @@ Swagger: <http://localhost:8080/swagger-ui.html>. Token se unosi preko dugmeta *
 3. `PUT /api/admin/client/{merchantId}`: adrese na koje PSP vraća kupca (stranice lažnog parkinga):
    ```json
    {"name":"Parking E2E d.o.o.","contactEmail":"<tvoj email>",
-    "successUrl":"http://localhost:8085/placanje/uspeh",
-    "failedUrl":"http://localhost:8085/placanje/neuspeh",
-    "errorUrl":"http://localhost:8085/placanje/greska"}
+    "successUrl":"https://localhost:8085/placanje/uspeh",
+    "failedUrl":"https://localhost:8085/placanje/neuspeh",
+    "errorUrl":"https://localhost:8085/placanje/greska"}
    ```
 4. `PUT /api/admin/clients/{merchantId}/payment-methods/CARD/config`: `{"acquirerMerchantId":"BANK-MRC-PARKING-01"}` (prodavac iz seed-a banke). Bez ovoga checkout ne nudi karticu.
 5. Authorize → Logout. `POST /auth/login` kao `parking-e2e` sa `temporaryPassword`, pa novi token u Authorize. Dashboard bi tražio promenu lozinke (`POST /auth/change-password`); API to ne traži, ali je možeš promeniti.
-6. `PUT /api/client/webhook`: `{"url":"http://localhost:8085/api/payments/webhook"}`
+6. `PUT /api/client/webhook`: `{"url":"https://localhost:8085/api/payments/webhook"}`
 7. `POST /api/client/webhook/secret`: vrednost `secret` (`whsec_…`) upiši u `scripts/e2e/.env` kao `PARKING_WEBHOOK_SECRET`. Prikazuje se samo jednom; nova rotacija poništava staru tajnu.
 
 Za isto preko dashboard-a (4200) korak 4 i koraci 6–7 još nemaju ekran.
@@ -133,7 +133,7 @@ Svaki scenario počinje sa `node scripts/e2e/psp.mjs init <ORD-…> <iznos>` i o
 
 **Očekivano:**
 - Forma: "Plaćanje je uspešno", odbrojavanje 3 s, pa preusmerenje.
-- Browser ide preko `localhost:8083/card/return` i `localhost:8080/checkout/{id}/return` na `localhost:8085/placanje/uspeh?merchantOrderId=ORD-A`, gde piše "Status iz webhook-a: SUCCESS".
+- Browser ide preko `localhost:8083/card/return` i `localhost:8443/checkout/{id}/return` na `localhost:8085/placanje/uspeh?merchantOrderId=ORD-A`, gde piše "Status iz webhook-a: SUCCESS".
 - Lažni parking: `WEBHOOK SUCCESS order=ORD-A … (potpis OK)`, u telu `amount` `250.00`, `paymentMethod` `CARD`, `globalTransactionId` i `acquirerTimestamp` popunjeni.
 - `psp.mjs status ORD-A` → `SUCCESS`, isti `globalTransactionId`.
 - Dodatna provera: ako u adresi `card/return?…&status=RESERVED` ručno upišeš `status=DECLINED` i otvoriš je, kupac i dalje završi na `/placanje/uspeh` (status iz URL-a se ignoriše).
@@ -249,7 +249,7 @@ Varijanta bez gašenja: `PARKING_FAIL=503 node scripts/e2e/fake-parking.mjs` odg
 2. psp-backend sa profilom `dev` (obavezan, kao u koraku 4).
 3. Podešavanje klijenta preko Swagger-a kao u koraku 5, pa lažni parking.
 
-**Kako saobraćaj ide:** psp-backend zove plugin na `http://localhost:8083/card` (objavljen port). Plugin javlja Core-u na `http://host.docker.internal:8080`, pa psp-backend mora da sluša na svim interfejsima (podrazumevano je tako). Ako Windows firewall pita za `java.exe`, dozvoli privatne mreže. Banka i plugin se međusobno zovu preko mTLS-a samo u docker mreži (`acquirer-bank:9082`, `card-plugin:9083`), pa ti portovi nisu na hostu.
+**Kako saobraćaj ide:** psp-backend zove plugin na `https://localhost:8083/card` (objavljen port). Plugin javlja Core-u na `https://host.docker.internal:8443`, pa psp-backend mora da sluša na svim interfejsima (podrazumevano je tako). Ako Windows firewall pita za `java.exe`, dozvoli privatne mreže. Banka i plugin se međusobno zovu preko mTLS-a samo u docker mreži (`acquirer-bank:9082`, `card-plugin:9083`), pa ti portovi nisu na hostu.
 
 **Scenariji:** svi iz odeljka 7 rade isto. Razlike:
 

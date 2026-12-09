@@ -1,5 +1,6 @@
 package com.example.psp_backend.payment.plugin;
 
+import com.example.psp_backend.common.tls.OutboundTls;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -49,12 +50,13 @@ public class PluginClient {
     private final PspPluginProperties plugins;
     private final RestClient rest;
 
-    public PluginClient(PspPluginProperties plugins,
+    public PluginClient(PspPluginProperties plugins, OutboundTls tls,
                         @Value("${psp.plugin-client.connect-timeout:3s}") Duration connectTimeout,
                         @Value("${psp.plugin-client.read-timeout:20s}") Duration readTimeout) {
         this.plugins = plugins;
         HttpClient http = HttpClient.newBuilder()
                 .version(HttpClient.Version.HTTP_1_1)
+                .sslContext(tls.context())
                 .connectTimeout(connectTimeout)
                 .followRedirects(HttpClient.Redirect.NEVER)
                 .build();
