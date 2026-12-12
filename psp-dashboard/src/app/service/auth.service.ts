@@ -49,33 +49,26 @@ export class AuthService {
         console.log('Login success');
         this.access_token = res.accessToken;
         localStorage.setItem("jwt_token", res.accessToken);
-        localStorage.setItem("derived_key", res.base64 || '');  // NOVO
-        if (res.mustChangePassword) {                            // NOVO
-          localStorage.setItem("must_change_password", "true"); // NOVO
-        } else {                                                 // NOVO
-          localStorage.removeItem("must_change_password");      // NOVO
-        }                                                        // NOVO
+        localStorage.setItem("derived_key", res.base64 || '');  
+        if (res.mustChangePassword) {                            
+          localStorage.setItem("must_change_password", "true"); 
+        } else {                                                 
+          localStorage.removeItem("must_change_password");      
+        }                                                        
         return res;
       }));
   }
 
 
   logout() {
-    const token = this.getToken();
-    if (token) {
-      this.apiService.post(this.config.logout_url, {}).subscribe({
-        next: () => { },
-        error: () => { }
-      });
-    }
     this.clearSession();
     this.router.navigate(['']);
   }
   clearSession() {
     this.userService.currentUser = null;
     localStorage.removeItem("jwt_token");
-    localStorage.removeItem("derived_key");          // NOVO
-    localStorage.removeItem("must_change_password"); // NOVO
+    localStorage.removeItem("derived_key");          
+    localStorage.removeItem("must_change_password"); 
     localStorage.removeItem("currentUser");
     this.access_token = null;
   }
