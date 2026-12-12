@@ -17,6 +17,7 @@ import com.example.psp_backend.repository.UserAccountRepository;
 import com.example.psp_backend.common.util.ApiKeyGenerator;
 import com.example.psp_backend.common.util.PasswordGenerator;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.mail.SimpleMailMessage;
 import org.springframework.mail.javamail.JavaMailSender;
 import lombok.RequiredArgsConstructor;
@@ -37,6 +38,8 @@ public class ClientService {
     private final ClientPaymentMethodRepository clientPaymentMethodRepository;
     private final PasswordEncoder passwordEncoder;
     private final JavaMailSender mailSender;
+    @Value("${app.parking.frontend-url}")
+    private String parkingFrontendUrl;
 
     @Transactional
     public RegisterClientResponse register(RegisterClientRequest req) {
@@ -56,9 +59,9 @@ public class ClientService {
                 .merchantId(merchantId)
                 .apiKeyHash(ApiKeyGenerator.sha256(apiKey))
                 .email(req.contactEmail())
-                .successUrl(null)
-                .failedUrl(null)
-                .errorUrl(null)
+                .successUrl(parkingFrontendUrl + "/placanje/uspeh")
+                .failedUrl(parkingFrontendUrl + "/placanje/neuspeh")
+                .errorUrl(parkingFrontendUrl + "/placanje/greska")
                 .build());
 
         // 3. UserAccount za predstavnika klijenta (čuva se BCrypt hash lozinke)

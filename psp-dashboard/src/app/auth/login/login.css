@@ -17,8 +17,6 @@
   min-height: 100vh;
   position: relative;
 
-  background: url('/images/login_background.jpg') center center / cover no-repeat;
-
   overflow: hidden;
 }
 
