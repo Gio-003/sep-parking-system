@@ -1,6 +1,6 @@
 # KT1: parking sistem, pokretanje i test (student 3)
 
-Moj deo: `parking-backend` (8085) i `parking-frontend` (4203). Zamenjuju lažni parking (`scripts/e2e/fake-parking.mjs`) na istom portu i putanji webhook-a. Plaćanje ide preko stvarnog PSP-a i plaćanja karticom ([kt1-pokretanje-i-test.md](kt1-pokretanje-i-test.md)).
+Moj deo: `parking-backend` (8085) i `parking-frontend` (4203). Plaćanje ide preko stvarnog PSP-a i plaćanja karticom ([kt1-pokretanje-i-test.md](kt1-pokretanje-i-test.md)).
 
 | Servis | Adresa | Gde radi |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ Moj deo: `parking-backend` (8085) i `parking-frontend` (4203). Zamenjuju lažni 
 
 ## Deo 1: pokretanje
 
-1. **Kartice i PSP** po [kt1-pokretanje-i-test.md](kt1-pokretanje-i-test.md), koraci 1–6. Lažni parking (korak 7) se **ne** pokreće, jer parking-backend zauzima port 8085.
+1. **Kartice i PSP** po [kt1-pokretanje-i-test.md](kt1-pokretanje-i-test.md), koraci 1–6 (pre pokretanja parkinga).
 2. **Baza** `parking_db` na lokalnom PostgreSQL-u: `CREATE DATABASE parking_db;`.
 3. **`parking-backend/.env`**: `cp parking-backend/.env.example parking-backend/.env`, pa popuni:
    - `PARKING_DB_PASSWORD`;

@@ -1,8 +1,8 @@
 # KT1: pokretanje i testiranje mog dela
 
-Moj deo: `acquirer-bank`, `bank-payment-form`, `card-plugin`, transakcije u PSP Core-u (`psp-backend`, paket `payment`) i `psp-checkout`. Parking još ne postoji, pa ga menja lažni parking (`scripts/e2e/fake-parking.mjs`).
+Moj deo: `acquirer-bank`, `bank-payment-form`, `card-plugin`, transakcije u PSP Core-u (`psp-backend`, paket `payment`) i `psp-checkout`. Za krajnji webhook i povratak kupca koristi se stvarni parking ([kt1-parking-pokretanje-i-test.md](kt1-parking-pokretanje-i-test.md)).
 
-Servisi za kartice rade u Docker-u, a `psp-backend` i lažni parking lokalno. Detalji i varijanta bez Docker-a su u [scripts/e2e/README.md](../scripts/e2e/README.md). Sve komande su iz korena repoa (Git Bash), osim ako piše drugačije.
+Servisi za kartice rade u Docker-u, a `psp-backend` i parking lokalno. Detalji i varijanta bez Docker-a su u [scripts/e2e/README.md](../scripts/e2e/README.md). Sve komande su iz korena repoa (Git Bash), osim ako piše drugačije.
 
 | Servis | Adresa | Gde radi |
 | --- | --- | --- |
@@ -11,7 +11,8 @@ Servisi za kartice rade u Docker-u, a `psp-backend` i lažni parking lokalno. De
 | `card-plugin` | <https://localhost:8083> | Docker |
 | `acquirer-bank` (API za formu) | <https://localhost:8082> | Docker |
 | `bank-payment-form` | <https://localhost:4201> | Docker |
-| lažni parking | <https://localhost:8085> | lokalno |
+| `parking-backend` | <https://localhost:8085> | lokalno |
+| `parking-frontend` | <https://localhost:4203> | lokalno |
 
 ---
 
@@ -21,7 +22,7 @@ Servisi za kartice rade u Docker-u, a `psp-backend` i lažni parking lokalno. De
 
 - Docker Desktop (pokrenut), Java 17, Node 18 ili noviji, Git Bash (u njemu je OpenSSL 3.2+).
 - Lokalni PostgreSQL sa bazom `sep_db` za `psp-backend`. `bank_db` i `card_plugin_db` su u Docker-u.
-- Grana: `git checkout psp-transactions`.
+- Grana: `development` (ili `card-payment` ako je lokalno ista kao `development`).
 
 ### 2. Sertifikati i CA (jednom)
 
@@ -81,32 +82,33 @@ Na <https://localhost:8443/swagger-ui.html>. Token se unosi preko dugmeta **Auth
 
 1. `POST /auth/login` kao `superadmin` (lozinka je `app.admin.password` u `psp-backend/src/main/resources/application.properties`) → `accessToken` u Authorize.
 2. `POST /api/admin/client` sa `{"name":"Parking E2E d.o.o.","contactEmail":"<tvoj email>","username":"parking-e2e"}`. Zapiši `merchantId`, `apiKey` i `temporaryPassword` (prikazuju se samo jednom).
-3. `PUT /api/admin/client/{merchantId}` sa adresama povratka:
+3. `PUT /api/admin/client/{merchantId}` sa adresama povratka na `parking-frontend` (podrazumevano ih već upisuje `app.parking.frontend-url` pri registraciji):
    ```json
    {"name":"Parking E2E d.o.o.","contactEmail":"<tvoj email>",
-    "successUrl":"https://localhost:8085/placanje/uspeh",
-    "failedUrl":"https://localhost:8085/placanje/neuspeh",
-    "errorUrl":"https://localhost:8085/placanje/greska"}
+    "successUrl":"https://localhost:4203/placanje/uspeh",
+    "failedUrl":"https://localhost:4203/placanje/neuspeh",
+    "errorUrl":"https://localhost:4203/placanje/greska"}
    ```
 4. `PUT /api/admin/clients/{merchantId}/payment-methods/CARD/config` sa `{"acquirerMerchantId":"BANK-MRC-PARKING-01"}`.
 5. Logout, pa `POST /auth/login` kao `parking-e2e` sa `temporaryPassword` → novi token u Authorize.
 6. `PUT /api/client/webhook` sa `{"url":"https://localhost:8085/api/payments/webhook"}`.
 7. `POST /api/client/webhook/secret` → zapiši `secret` (`whsec_…`).
-8. `cp scripts/e2e/.env.example scripts/e2e/.env` i upiši `PARKING_MERCHANT_ID`, `PARKING_API_KEY`, `PARKING_WEBHOOK_SECRET`.
+8. `cp scripts/e2e/.env.example scripts/e2e/.env` i upiši `PARKING_MERCHANT_ID`, `PARKING_API_KEY`, `PARKING_WEBHOOK_SECRET`. Iste vrednosti u `parking-backend/.env` kao `PARKING_PSP_*`.
 
-### 7. Lažni parking
+### 7. Parking
 
-U posebnom terminalu:
+Po [kt1-parking-pokretanje-i-test.md](kt1-parking-pokretanje-i-test.md): baza `parking_db`, `parking-backend/.env` (uključujući `PARKING_TLS_*`), pa:
 
 ```bash
-node scripts/e2e/fake-parking.mjs
+cd parking-backend && ./mvnw spring-boot:run
+cd parking-frontend && npm start
 ```
 
-Za svaki webhook ispisuje red tipa `WEBHOOK SUCCESS order=… (potpis OK)` i sirovo telo.
+Webhook u logu parking-backend-a izgleda kao `Webhook <eventId>: SUCCESS za porudžbinu …`.
 
 ### 8. Gašenje
 
-- psp-backend i lažni parking: `Ctrl+C` u njihovim terminalima.
+- psp-backend i parking: `Ctrl+C` u njihovim terminalima.
 - Docker: `docker compose down` (baze ostaju) ili `docker compose down -v` (briše baze; sledeći start pravi novi seed i nove CVV-ove).
 
 ---
@@ -173,9 +175,9 @@ Brža varijanta (rok 1 min) zahteva lokalno pokretanje banke: [scripts/e2e/READM
 3. `docker compose up -d --wait card-plugin`, pa klikni ponovo.
    - Forma se otvara i plaćanje prolazi kao u (a).
 
-**g) Lažni parking ugašen.** Ugasi lažni parking (`Ctrl+C`), pa plati kao u (a).
+**g) parking-backend ugašen.** Ugasi `parking-backend` (`Ctrl+C`), pa plati kao u (a).
 - psp-backend loguje "Webhook … pokušaj 1 nije uspeo …, sledeći za PT30S", zatim PT1M itd.
-- Kad lažni parking ponovo pokreneš, na sledećem pokušaju stigne `WEBHOOK SUCCESS (potpis OK)` sa istim `eventId`.
+- Kad parking-backend ponovo pokreneš, na sledećem pokušaju loguje `Webhook …: SUCCESS za porudžbinu …` sa istim `eventId`.
 
 ### 11. Bezbednosne provere
 
@@ -191,15 +193,16 @@ Brža varijanta (rok 1 min) zahteva lokalno pokretanje banke: [scripts/e2e/READM
 
 ### Pokretanje
 
-- [ ] 1. Preduslovi: Docker Desktop, Java 17, Node 18+, `sep_db`, grana `psp-transactions`
+- [ ] 1. Preduslovi: Docker Desktop, Java 17, Node 18+, `sep_db`, `parking_db`, grana `development`
 - [ ] 2. `scripts/mtls/generate-certs.sh` i CA u Windows trust store-u (browser restartovan)
 - [ ] 3a. Korenski `.env` popunjen (sa `BANK_SPRING_PROFILES=docker,dev`)
-- [ ] 3b. `psp-backend/.env` (`PSP_CARD_PLUGIN_TOKEN` = `PSP_INTERNAL_TOKEN`, `PSP_WEBHOOK_KEY`)
+- [ ] 3b. `psp-backend/.env` (`PSP_CARD_PLUGIN_TOKEN` = `PSP_INTERNAL_TOKEN`, `PSP_WEBHOOK_KEY`, `PSP_TLS_*`)
+- [ ] 3c. `parking-backend/.env` (`PARKING_PSP_*` = vrednosti iz e2e, `PARKING_TLS_*`)
 - [ ] 4. `docker compose up -d --build --wait`, svih 5 healthy, CVV-ovi zapisani
 - [ ] 5. psp-backend pokrenut sa profilom `dev`
 - [ ] 6. Klijent podešen preko Swagger-a (klijent, URL-ovi povratka, CARD config, webhook, tajna)
 - [ ] 6.8. `scripts/e2e/.env` popunjen
-- [ ] 7. Lažni parking pokrenut
+- [ ] 7. parking-backend i parking-frontend pokrenuti
 
 ### Automatski testovi
 
@@ -217,7 +220,7 @@ Brža varijanta (rok 1 min) zahteva lokalno pokretanje banke: [scripts/e2e/READM
 - [ ] d) Ponovljen init → 201, pa 200 (ista transakcija), drugi iznos → 409
 - [ ] e) Istekla forma → "Rok za plaćanje je istekao", webhook EXPIRED
 - [ ] f) Plugin ugašen → 503 i izbor poništen; posle starta plaćanje prolazi
-- [ ] g) Lažni parking ugašen → webhook se ponavlja i stigne kad se upali
+- [ ] g) parking-backend ugašen → webhook se ponavlja i stigne kad se upali
 
 ### Bezbednosne provere
 

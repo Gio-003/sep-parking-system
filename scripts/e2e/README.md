@@ -1,26 +1,27 @@
 # Ručni end-to-end test plaćanja karticom
 
-Ceo tok sa lažnim parkingom: parking → PSP (`psp-backend`) → `psp-checkout` → `card-plugin` → `acquirer-bank` → `bank-payment-form` → webhook nazad parkingu.
+Ceo tok: `parking-backend` / `parking-frontend` → PSP (`psp-backend`) → `psp-checkout` → `card-plugin` → `acquirer-bank` → `bank-payment-form` → webhook nazad parkingu.
 
 | Servis | Port | Pokretanje |
 | --- | --- | --- |
 | `acquirer-bank` | 8082 HTTPS (forma), 9082 mTLS (API) | `./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` |
-| `card-plugin` | 8083 HTTP (Core, browser), 9083 mTLS (callback banke) | isto |
+| `card-plugin` | 8083 HTTPS (Core, browser), 9083 mTLS (callback banke) | isto |
 | `psp-backend` | 8443 (HTTPS) | isto (profil `dev` je **obavezan**, vidi korak 4) |
 | `bank-payment-form` | 4201 | `npm start` |
 | `psp-checkout` | 4202 | `npm start` |
-| lažni parking | 8085 | `node scripts/e2e/fake-parking.mjs` |
+| `parking-backend` | 8085 (HTTPS) | `./mvnw spring-boot:run` (vidi [kt1-parking-pokretanje-i-test.md](../../docs/kt1-parking-pokretanje-i-test.md)) |
+| `parking-frontend` | 4203 | `npm start` |
 | `psp-dashboard` (opciono) | 4200 | `npm start` |
 
 Sve komande su iz korena repoa, osim ako piše drugačije.
 
-Isti test može i sa bankom, plugin-om i obe forme u Docker-u, a samo psp-backend i lažnim parkingom lokalno: vidi [odeljak 8](#8-varijanta-docker-servisi-za-kartice-u-docker-u-psp-backend-i-lažni-parking-lokalno).
+Isti test može i sa bankom, plugin-om i obe forme u Docker-u, a `psp-backend` i parking lokalno: vidi [odeljak 8](#8-varijanta-docker-servisi-za-kartice-u-docker-u-psp-backend-i-parking-lokalno). Parking može i u Docker-u (`docker compose --profile parking …`).
 
 ## 1. Preduslovi
 
 - Java 17, Node 18 ili noviji (skripte koriste ugrađeni `fetch`), OpenSSL 3.2 ili noviji (Git za Windows ga ima).
-- PostgreSQL na `localhost:5432` sa tri baze: `sep_db` (psp-backend), `bank_db` i `card_plugin_db`. Šeme prave sami servisi.
-- `npm install` u `bank-payment-form/` i `psp-checkout/` (jednom).
+- PostgreSQL na `localhost:5432` sa bazama: `sep_db` (psp-backend), `bank_db`, `card_plugin_db` i `parking_db`. Šeme prave sami servisi.
+- `npm install` u `bank-payment-form/`, `psp-checkout/` i `parking-frontend/` (jednom).
 
 ## 2. Sertifikati i CA (jednom)
 
@@ -46,7 +47,8 @@ Nijedan se ne commituje. Šabloni su `.env.example` u svakom modulu.
 | --- | --- |
 | `acquirer-bank/.env` | `BANK_DB_PASSWORD`, `BANK_PAN_HMAC_KEY`, `BANK_CVK` (ili ih daje `dev` profil) i **četiri `BANK_TLS_*` reda** iz `certs/passwords.env` |
 | `card-plugin/.env` | četiri `CARD_TLS_*` reda iz `certs/passwords.env`. `CARD_DB_PASSWORD` i `PSP_INTERNAL_TOKEN` su opcioni u `dev` profilu (lozinka `root`, token `dev-only-internal-token-0123456789abcdef`) |
-| `psp-backend/.env` | `PSP_CARD_PLUGIN_TOKEN` = **ista vrednost** kao `PSP_INTERNAL_TOKEN` plugina (u `dev` profilu plugina bez `.env`: `dev-only-internal-token-0123456789abcdef`), i `PSP_WEBHOOK_KEY` = izlaz `openssl rand -base64 32` |
+| `psp-backend/.env` | `PSP_CARD_PLUGIN_TOKEN` = **ista vrednost** kao `PSP_INTERNAL_TOKEN` plugina (u `dev` profilu plugina bez `.env`: `dev-only-internal-token-0123456789abcdef`), i `PSP_WEBHOOK_KEY` = izlaz `openssl rand -base64 32`; četiri `PSP_TLS_*` iz `certs/passwords.env` |
+| `parking-backend/.env` | `PARKING_DB_PASSWORD`, `PARKING_JWT_SECRET`, `PARKING_PSP_*` (iste vrednosti kao u `scripts/e2e/.env`) i četiri `PARKING_TLS_*` iz `certs/passwords.env` |
 | `scripts/e2e/.env` | `PARKING_MERCHANT_ID`, `PARKING_API_KEY`, `PARKING_WEBHOOK_SECRET`. Popunjava se u koraku 5 |
 
 Bez `PSP_CARD_PLUGIN_TOKEN` checkout ne nudi karticu. Bez `PSP_WEBHOOK_KEY` tajna za webhook ne može da se napravi (`503`).
@@ -60,7 +62,7 @@ Svaki servis u svom terminalu, i to iz direktorijuma modula (`.env` se traži u 
 3. `cd psp-backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`. **Profil `dev` je obavezan**: samo on dozvoljava webhook na `localhost` (inače SSRF zaštita odbija URL već pri čuvanju).
 4. `cd bank-payment-form && npm start`
 5. `cd psp-checkout && npm start`
-6. `node scripts/e2e/fake-parking.mjs` (posle koraka 5, kad postoji tajna).
+6. Posle koraka 5 (kad postoje merchantId/API ključ/tajna): `cd parking-backend && ./mvnw spring-boot:run`, pa `cd parking-frontend && npm start`. Detalji u [kt1-parking-pokretanje-i-test.md](../../docs/kt1-parking-pokretanje-i-test.md).
 
 Servis se gasi sa `Ctrl+C` u njegovom terminalu. Na Windows-u gašenje samo roditeljskog procesa (npr. terminala bez `Ctrl+C`) zna da ostavi `java.exe` da radi; proveri sa `netstat -ano | findstr :8083`.
 
@@ -75,43 +77,39 @@ Swagger: <https://localhost:8443/swagger-ui.html>. Token se unosi preko dugmeta 
    ```
    Odgovor sadrži `merchantId`, `apiKey` i `temporaryPassword`. **Prikazuju se samo jednom.** `merchantId` i `apiKey` upiši u `scripts/e2e/.env`.
    PSP pri registraciji šalje mejl preko Gmail naloga iz `application.properties`. Ako slanje ne uspe, ne uspe ni registracija.
-3. `PUT /api/admin/client/{merchantId}`: adrese na koje PSP vraća kupca (stranice lažnog parkinga):
+3. `PUT /api/admin/client/{merchantId}`: adrese na koje PSP vraća kupca (`parking-frontend`). Pri registraciji `ClientService` već upisuje podrazumevane URL-ove iz `app.parking.frontend-url` (`https://localhost:4203/placanje/…`); ovaj korak treba ako su drugačiji ili si ranije koristio druge adrese:
    ```json
    {"name":"Parking E2E d.o.o.","contactEmail":"<tvoj email>",
-    "successUrl":"https://localhost:8085/placanje/uspeh",
-    "failedUrl":"https://localhost:8085/placanje/neuspeh",
-    "errorUrl":"https://localhost:8085/placanje/greska"}
+    "successUrl":"https://localhost:4203/placanje/uspeh",
+    "failedUrl":"https://localhost:4203/placanje/neuspeh",
+    "errorUrl":"https://localhost:4203/placanje/greska"}
    ```
 4. `PUT /api/admin/clients/{merchantId}/payment-methods/CARD/config`: `{"acquirerMerchantId":"BANK-MRC-PARKING-01"}` (prodavac iz seed-a banke). Bez ovoga checkout ne nudi karticu.
 5. Authorize → Logout. `POST /auth/login` kao `parking-e2e` sa `temporaryPassword`, pa novi token u Authorize. Dashboard bi tražio promenu lozinke (`POST /auth/change-password`); API to ne traži, ali je možeš promeniti.
 6. `PUT /api/client/webhook`: `{"url":"https://localhost:8085/api/payments/webhook"}`
-7. `POST /api/client/webhook/secret`: vrednost `secret` (`whsec_…`) upiši u `scripts/e2e/.env` kao `PARKING_WEBHOOK_SECRET`. Prikazuje se samo jednom; nova rotacija poništava staru tajnu.
+7. `POST /api/client/webhook/secret`: vrednost `secret` (`whsec_…`) upiši u `scripts/e2e/.env` kao `PARKING_WEBHOOK_SECRET` **i** u `parking-backend/.env` kao `PARKING_PSP_WEBHOOK_SECRET`. Prikazuje se samo jednom; nova rotacija poništava staru tajnu.
 
 Za isto preko dashboard-a (4200) korak 4 i koraci 6–7 još nemaju ekran.
 
 ## 6. Skripte
 
 ```bash
-cp scripts/e2e/.env.example scripts/e2e/.env          # pa popuni (korak 5)
-
-node scripts/e2e/fake-parking.mjs                      # lažni parking na :8085
-PARKING_FAIL=503 node scripts/e2e/fake-parking.mjs     # webhook uvek dobija 503
+cp scripts/e2e/.env.example scripts/e2e/.env          # pa popuni (korak 5); iste vrednosti u parking-backend/.env
 
 node scripts/e2e/psp.mjs init                          # nova porudžbina ORD-E2E-<vreme>, 250.00 RSD
 node scripts/e2e/psp.mjs init ORD-1 250.00 RSD         # zadat merchantOrderId, iznos, valuta
 node scripts/e2e/psp.mjs status ORD-1                  # GET /api/v1/transactions?merchantOrderId=ORD-1
 ```
 
-`psp.mjs init` ispisuje sirov odgovor PSP-a i `paymentPageUrl`, koji se otvara u browseru (to je korak "parking preusmerava kupca").
+`psp.mjs init` ispisuje sirov odgovor PSP-a i `paymentPageUrl`, koji se otvara u browseru (to je korak "parking preusmerava kupca"). Za pun UI tok koristi `parking-frontend` (`https://localhost:4203`).
 
-Lažni parking za svaki webhook loguje jedan red i sirovo telo:
+`parking-backend` proverava potpis webhook-a (`docs/parking-psp-api.md`, "Provera potpisa") i u logu ispisuje red tipa:
 
 ```
-[2026-12-06 19:02:43.896] WEBHOOK SUCCESS order=ORD-E2E-A eventId=18f2… (potpis OK)
-{"eventId":"18f2…","eventType":"transaction.status",…,"status":"SUCCESS","amount":250.00,…}
+Webhook <eventId>: SUCCESS za porudžbinu ORD-E2E-A -> PAID
 ```
 
-Potpis proverava kao pravi parking (`docs/parking-psp-api.md`, "Provera potpisa"): HMAC-SHA256 nad `t + "." + sirovo telo`, `t` najviše 5 min od trenutnog vremena, poređenje u konstantnom vremenu. Pogrešan potpis daje `ODBIJEN 401: <razlog>`. Isti `eventId` primljen ponovo dobija oznaku `PONOVLJEN`. Stranice povratka (`/placanje/uspeh|neuspeh|greska`) pokazuju šta je stiglo u preusmerenju, a pored toga i status iz webhook-a, jedini kome parking veruje.
+Pogrešan potpis daje `401` i `Webhook odbijen (401): …`. Isti `eventId` ponovo se zanemaruje. Stranice povratka na `parking-frontend` (`/placanje/uspeh|neuspeh|greska`) su za kupca; parking session se aktivira tek kad stigne potvrđen webhook (ili upit statusa).
 
 ## 7. Scenariji
 
@@ -207,47 +205,45 @@ cd acquirer-bank && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev -Dspri
 
 **Očekivano:** forma banke se otvara, plaćanje i webhook teku kao u (a).
 
-### g) Lažni parking ugašen → webhook se ponavlja i stigne kad se upali
+### g) parking-backend ugašen → webhook se ponavlja i stigne kad se upali
 
-1. Ugasi lažni parking (`Ctrl+C`).
+1. Ugasi `parking-backend` (`Ctrl+C`, ili `docker compose stop parking-backend` ako je u Docker-u).
 2. `psp.mjs init ORD-G 75.50` i plati kao u (a).
 3. U logu psp-backend-a prati pokušaje:
    ```
    Webhook <eventId> pokušaj 1 nije uspeo (greška u konekciji), sledeći za PT30S
    Webhook <eventId> pokušaj 2 nije uspeo (greška u konekciji), sledeći za PT1M
    ```
-4. Posle par minuta pokreni lažni parking ponovo.
+4. Posle par minuta pokreni `parking-backend` ponovo.
 
 **Očekivano:**
-- Na sledećem zakazanom pokušaju lažni parking dobija `WEBHOOK SUCCESS order=ORD-G (potpis OK)`, sa istim `eventId` kao u logu PSP-a.
+- Na sledećem zakazanom pokušaju parking-backend loguje `Webhook <eventId>: SUCCESS za porudžbinu ORD-G -> …`, sa istim `eventId` kao u logu PSP-a.
 - psp-backend loguje `Webhook <eventId> isporučen`.
 - Svaki pokušaj ima nov `t` i potpis, ali isto telo.
 - Raspored je 30 s, 1, 2, 4, 8, 16, 32 min, pa 3 × 1 h (11 pokušaja). Posle svih neuspeha isporuka je `FAILED` uz upozorenje u logu, a status je i dalje dostupan preko `psp.mjs status`.
 
-Varijanta bez gašenja: `PARKING_FAIL=503 node scripts/e2e/fake-parking.mjs` odgovara 503 na svaki webhook (svaki pokušaj se loguje kao `prijem #N`). Posle toga parking pokreni normalno.
+## 8. Varijanta Docker: servisi za kartice u Docker-u, psp-backend i parking lokalno
 
-## 8. Varijanta Docker: servisi za kartice u Docker-u, psp-backend i lažni parking lokalno
-
-`acquirer-bank`, `card-plugin`, `bank-payment-form`, `psp-checkout` i njihov Postgres rade iz `docker-compose.yml` (detalji u [docker/README.md](../../docker/README.md)). Lokalno rade samo `psp-backend` (8080) i lažni parking (8085). Portovi su isti kao gore, pa browser i skripte ne primećuju razliku.
+`acquirer-bank`, `card-plugin`, `bank-payment-form`, `psp-checkout` i njihov Postgres rade iz `docker-compose.yml` (detalji u [docker/README.md](../../docker/README.md)). Lokalno rade `psp-backend` (8443) i parking (`parking-backend` 8085, `parking-frontend` 4203). Portovi su isti kao gore, pa browser i skripte ne primećuju razliku. Parking može i u Docker-u: `docker compose --profile parking up -d --build --wait`.
 
 | Servis | Gde | Pokretanje |
 | --- | --- | --- |
 | `acquirer-bank`, `card-plugin`, obe forme, Postgres | Docker | `docker compose up -d --build --wait` |
 | `psp-backend` | lokalno | `cd psp-backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev` |
-| lažni parking | lokalno | `node scripts/e2e/fake-parking.mjs` |
+| `parking-backend`, `parking-frontend` | lokalno | vidi [kt1-parking-pokretanje-i-test.md](../../docs/kt1-parking-pokretanje-i-test.md) |
 
 **Razlike u pripremi u odnosu na korake 1–4:**
 
-- Lokalni PostgreSQL treba samo za `sep_db`. `bank_db` i `card_plugin_db` su u kontejneru (volume `pgdata`), odvojene od lokalnih.
+- Lokalni PostgreSQL treba za `sep_db` i `parking_db`. `bank_db` i `card_plugin_db` su u kontejneru (volume `pgdata`), odvojene od lokalnih.
 - Sertifikati: isti `certs/` (korak 2) i isti CA u trust store-u. Kontejneri ih čitaju read-only iz `certs/`. Na Linux-u pogledaj napomenu o vlasniku keystore-a u `docker/README.md`.
-- `.env`: umesto `acquirer-bank/.env` i `card-plugin/.env` popunjava se jedan `.env` u korenu (`cp .env.example .env`). `PSP_INTERNAL_TOKEN` u njemu mora biti **ista vrednost** kao `PSP_CARD_PLUGIN_TOKEN` u `psp-backend/.env`. `psp-backend/.env` i `scripts/e2e/.env` su isti kao u koraku 3.
+- `.env`: umesto `acquirer-bank/.env` i `card-plugin/.env` popunjava se jedan `.env` u korenu (`cp .env.example .env`). `PSP_INTERNAL_TOKEN` u njemu mora biti **ista vrednost** kao `PSP_CARD_PLUGIN_TOKEN` u `psp-backend/.env`. `psp-backend/.env`, `parking-backend/.env` i `scripts/e2e/.env` su isti kao u koraku 3.
 - CVV-ovi: u korenski `.env` pre **prvog** starta upiši `BANK_SPRING_PROFILES=docker,dev`, pa ih nađi sa `docker compose logs acquirer-bank | grep CVV`. Profil `dev` je samo za ručni test.
 
 **Redosled:**
 
 1. `docker compose up -d --build --wait` (prvi build traje nekoliko minuta; `--wait` se vraća kad su svi kontejneri healthy).
 2. psp-backend sa profilom `dev` (obavezan, kao u koraku 4).
-3. Podešavanje klijenta preko Swagger-a kao u koraku 5, pa lažni parking.
+3. Podešavanje klijenta preko Swagger-a kao u koraku 5, pa parking-backend i parking-frontend.
 
 **Kako saobraćaj ide:** psp-backend zove plugin na `https://localhost:8083/card` (objavljen port). Plugin javlja Core-u na `https://host.docker.internal:8443`, pa psp-backend mora da sluša na svim interfejsima (podrazumevano je tako). Ako Windows firewall pita za `java.exe`, dozvoli privatne mreže. Banka i plugin se međusobno zovu preko mTLS-a samo u docker mreži (`acquirer-bank:9082`, `card-plugin:9083`), pa ti portovi nisu na hostu.
 
@@ -273,4 +269,4 @@ Kad nešto ne radi u ovoj varijanti:
 - Izbor kartice daje 502 "Plaćanje ovim načinom trenutno nije moguće": plugin je odbio init, najčešće pogrešan `acquirerMerchantId` ili token. Transakcija je tada `ERROR`, pa treba nova porudžbina.
 - Forma banke prazna ili "Banka trenutno nije dostupna": browser ne veruje CA-u (korak 2), ili banka ne radi.
 - Webhook nikad ne stiže, a psp-backend loguje `nedozvoljena adresa`: psp-backend nije pokrenut sa profilom `dev`.
-- `ODBIJEN 401: potpis se ne poklapa`: tajna u `scripts/e2e/.env` nije poslednja rotirana.
+- Webhook `401` / `Webhook odbijen`: tajna u `parking-backend/.env` (`PARKING_PSP_WEBHOOK_SECRET`) nije poslednja rotirana (ista kao u `scripts/e2e/.env`).
