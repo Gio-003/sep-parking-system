@@ -37,6 +37,7 @@ public @interface ValidPan {
                 return false; // podrazumevana poruka: "Broj kartice nije ispravan"
             }
             if (CardBrand.detect(LuhnValidator.normalize(value)).isEmpty()) {
+                // Ovo je poruka koja se prikazuje kada kartica nije podržana
                 context.disableDefaultConstraintViolation();
                 context.buildConstraintViolationWithTemplate(UNSUPPORTED_BRAND_MESSAGE)
                         .addConstraintViolation();

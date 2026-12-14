@@ -25,6 +25,7 @@ public class BankTransaction {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
+    /** Globalni identifikator transakcije. PSP/parking njime kasnije proveravaju status*/
     @Builder.Default
     @Column(name = "global_transaction_id", nullable = false, unique = true, updatable = false)
     private UUID globalTransactionId = UUID.randomUUID();
@@ -38,6 +39,7 @@ public class BankTransaction {
     @JoinColumn(name = "payer_account_id")
     private Account payerAccount;
 
+    /** Račun prodavca. */
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "merchant_account_id", nullable = false)
     private Account merchantAccount;
