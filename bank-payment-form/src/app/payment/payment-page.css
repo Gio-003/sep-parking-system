@@ -1,0 +1,70 @@
+.summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 8px;
+}
+
+.summary dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.summary dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.amount {
+  font-size: 1.4rem;
+}
+
+.remaining {
+  margin: 0 0 20px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.logos {
+  display: flex;
+  gap: 10px;
+  margin-bottom: 16px;
+}
+
+.logo {
+  height: 32px;
+  width: 52px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+  padding: 2px 4px;
+  transition: opacity 0.15s, box-shadow 0.15s, transform 0.15s;
+}
+
+.logo.active {
+  box-shadow: 0 0 0 2px var(--accent);
+  transform: translateY(-1px);
+}
+
+.logo.dimmed {
+  opacity: 0.3;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+
+.pay {
+  width: 100%;
+  margin-top: 20px;
+}
+
+.result.success h1 {
+  color: var(--success);
+}
+
+.result.failure h1 {
+  color: var(--danger);
+}

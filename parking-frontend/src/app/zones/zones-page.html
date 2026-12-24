@@ -1,0 +1,77 @@
+<main class="page">
+  <h1 class="page-title">Zone i cene</h1>
+
+  @if (error()) {
+    <section class="card notice" role="alert" data-testid="error">{{ error() }}</section>
+  } @else if (zones() === null) {
+    <section class="card notice" aria-busy="true">Učitavanje zona…</section>
+  } @else {
+    <div class="zones">
+      @for (z of zones(); track z.id) {
+        <section class="card zone" [attr.data-zone]="z.code">
+          <header class="zone-head">
+            <div>
+              <span class="code">{{ z.code }}</span>
+              <h2>{{ z.name }}</h2>
+            </div>
+            @if (z.billingNow) {
+              <span class="badge success">Naplata sada važi</span>
+            } @else {
+              <span class="badge neutral">Sada besplatno</span>
+            }
+          </header>
+          @if (z.description) {
+            <p class="muted">{{ z.description }}</p>
+          }
+
+          <dl class="summary">
+            <div>
+              <dt>Naplata</dt>
+              <dd>{{ z.billingHours }}</dd>
+            </div>
+            <div>
+              <dt>Trajanje</dt>
+              <dd>
+                {{ duration(z.minDurationMinutes) }} – {{ duration(z.maxDurationMinutes) }}
+                <span class="muted small">(korak {{ duration(z.durationStepMinutes) }})</span>
+              </dd>
+            </div>
+            <div>
+              <dt>Produženje</dt>
+              <dd>
+                @if (z.extensionAllowed) {
+                  do {{ z.maxExtensions }} {{ z.maxExtensions === 1 ? 'put' : 'puta' }}
+                } @else {
+                  nije dozvoljeno
+                }
+              </dd>
+            </div>
+          </dl>
+
+          <table class="prices">
+            <caption class="small muted">Cenovnik</caption>
+            <tbody>
+              @for (r of z.priceRules; track r.fromTime) {
+                <tr>
+                  <td>{{ interval(r.fromTime, r.toTime) }}</td>
+                  <td class="price">{{ r.pricePerHour | number: '1.2-2' }} {{ z.currency }}/h</td>
+                </tr>
+              }
+            </tbody>
+          </table>
+
+          @if (auth.loggedIn()) {
+            <a class="button small" routerLink="/parkiranje" [queryParams]="{ zona: z.id }"
+              [class.secondary]="!z.billingNow">Parkiraj ovde</a>
+          }
+        </section>
+      }
+    </div>
+    @if (!auth.loggedIn()) {
+      <p class="below muted">
+        Za plaćanje parkinga <a routerLink="/prijava">se prijavite</a> ili
+        <a routerLink="/registracija">napravite nalog</a>.
+      </p>
+    }
+  }
+</main>

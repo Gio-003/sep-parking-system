@@ -1,0 +1,49 @@
+.camera {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #000;
+}
+
+.center {
+  text-align: center;
+}
+
+.photo {
+  position: relative;
+}
+
+.paste {
+  margin-top: 16px;
+  font-size: 0.9rem;
+}
+
+.paste summary {
+  cursor: pointer;
+  color: var(--muted);
+}
+
+.paste textarea {
+  margin-top: 8px;
+}
+
+.amount {
+  margin: 0 0 4px;
+  font-size: 1.8rem;
+  font-weight: 700;
+  text-align: center;
+}
+
+.summary {
+  margin-top: 16px;
+}
+
+.result h1 {
+  color: var(--danger);
+}
+
+.result.ok h1 {
+  color: var(--success);
+}

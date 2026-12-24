@@ -1,0 +1,101 @@
+@switch (state()) {
+  @case ('scan') {
+    <section class="card">
+      <h1>Skeniraj i plati</h1>
+      @if (cameraOn()) {
+        <video #video class="camera" playsinline muted aria-label="Kamera"></video>
+        <p class="muted small center">Usmerite kameru na IPS QR kod.</p>
+      } @else {
+        <button type="button" class="button" (click)="startCamera()" data-testid="camera">Uključi kameru</button>
+        <label class="button secondary photo">
+          Fotografiši QR kod
+          <input type="file" accept="image/*" capture="environment" (change)="onPhoto($event)" hidden
+            data-testid="photo" />
+        </label>
+      }
+      @if (cameraError()) {
+        <p class="form-error" role="alert">{{ cameraError() }}</p>
+      }
+      @if (error()) {
+        <p class="form-error" role="alert" data-testid="error">{{ error() }}</p>
+      }
+      <details class="paste">
+        <summary>Zalepi sadržaj QR koda</summary>
+        <textarea [(ngModel)]="pasted" placeholder="K:PR|V:01|C:1|R:…" aria-label="Sadržaj QR koda"
+          data-testid="pasted"></textarea>
+        <button type="button" class="button secondary" (click)="checkPasted()" [disabled]="!pasted.trim()"
+          data-testid="check">Proveri</button>
+      </details>
+    </section>
+    <a class="button secondary" routerLink="/">Nazad</a>
+  }
+
+  @case ('checking') {
+    <section class="card notice" aria-busy="true">Provera QR koda…</section>
+  }
+
+  @case ('done') {
+    @if (result(); as r) {
+      <section class="card notice result" [class.ok]="r.status === 'RESERVED'" data-testid="result" role="status">
+        <h1>{{ r.message }}</h1>
+        @if (r.status === 'RESERVED') {
+          <p class="amount">{{ r.amountRsd | number: '1.2-2' }} RSD</p>
+          <p class="muted small">Prodavac će dobiti potvrdu plaćanja.</p>
+        }
+      </section>
+      <a class="button" routerLink="/" data-testid="home">Na početnu</a>
+    }
+  }
+
+  @default {
+    @if (preview(); as p) {
+      <section class="card" data-testid="confirm">
+        <h1>Potvrda plaćanja</h1>
+        <p class="amount" data-testid="amount">{{ p.amountRsd | number: '1.2-2' }} RSD</p>
+        @if (p.originalCurrency !== 'RSD') {
+          <p class="muted small center">({{ p.originalAmount | number: '1.2-2' }} {{ p.originalCurrency }} po kursu banke)</p>
+        }
+        <dl class="summary">
+          <div>
+            <dt>Primalac</dt>
+            <dd data-testid="recipient">{{ p.recipientName }}</dd>
+          </div>
+          <div>
+            <dt>Račun primaoca</dt>
+            <dd>{{ p.recipientAccount }}</dd>
+          </div>
+          @if (p.purpose) {
+            <div>
+              <dt>Svrha</dt>
+              <dd>{{ p.purpose }}</dd>
+            </div>
+          }
+          <div>
+            <dt>Šifra plaćanja</dt>
+            <dd>{{ p.paymentCode }}</dd>
+          </div>
+          @if (p.reference) {
+            <div>
+              <dt>Poziv na broj</dt>
+              <dd>{{ p.reference }}</dd>
+            </div>
+          }
+          <div>
+            <dt>Sa računa</dt>
+            <dd>{{ p.payerAccount }}</dd>
+          </div>
+          <div>
+            <dt>Raspoloživo</dt>
+            <dd>{{ p.availableBalance | number: '1.2-2' }} RSD</dd>
+          </div>
+        </dl>
+        <button type="button" class="button" (click)="pay()" [disabled]="state() !== 'confirm'" data-testid="pay">
+          {{ state() === 'paying' ? 'Plaćanje…' : 'Plati' }}
+        </button>
+        <button type="button" class="button secondary" (click)="again()" [disabled]="state() !== 'confirm'">
+          Odustani
+        </button>
+      </section>
+    }
+  }
+}

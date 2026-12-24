@@ -1,0 +1,66 @@
+@switch (state()) {
+  @case ('loading') {
+    <section class="card notice" data-testid="loading" aria-busy="true">
+      <p>Učitavanje podataka o plaćanju…</p>
+    </section>
+  }
+
+  @case ('unavailable') {
+    <section class="card notice" data-testid="unavailable" role="alert">
+      <h1>{{ message() }}</h1>
+    </section>
+  }
+
+  @case ('result') {
+    <section class="card notice result" [class.success]="page()?.status === 'RESERVED'"
+      [class.failure]="page()?.status !== 'RESERVED'" data-testid="result" role="status">
+      <h1 data-testid="result-message">{{ message() }}</h1>
+      @if (redirectUrl(); as url) {
+        <p>Povratak na prodavca za {{ redirectIn() }} s…</p>
+        <a class="button" [href]="url" (click)="continueNow($event)" data-testid="continue-link">Nastavi odmah</a>
+      }
+    </section>
+  }
+
+  @case ('waiting') {
+    @if (page(); as p) {
+      <section class="card qr" data-testid="qr">
+        <dl class="summary">
+          <div>
+            <dt>Primalac</dt>
+            <dd data-testid="merchant">{{ p.merchantName }}</dd>
+          </div>
+          <div>
+            <dt>Iznos</dt>
+            <dd class="amount" data-testid="amount">{{ p.amountRsd | number: '1.2-2' }} RSD</dd>
+          </div>
+        </dl>
+        @if (p.currency !== 'RSD') {
+          <p class="conversion" data-testid="conversion">
+            {{ p.amount | number: '1.2-2' }} {{ p.currency }} po kursu banke {{ p.exchangeRate | number: '1.4-4' }}
+          </p>
+        }
+
+        @if (p.qrImage) {
+          <img class="code" [src]="p.qrImage" alt="IPS QR kod za plaćanje" width="280" height="280"
+            data-testid="qr-image" />
+        }
+        <p class="howto">
+          Otvorite mobilnu aplikaciju banke, izaberite <strong>Skeniraj i plati</strong> i skenirajte kod.
+        </p>
+        <p class="waiting" role="status" aria-live="polite">
+          <span class="dot" aria-hidden="true"></span> Čeka se uplata · važi još <strong>{{ remainingLabel() }}</strong>
+        </p>
+        <details class="details">
+          <summary>Podaci za plaćanje</summary>
+          <dl>
+            <dt>Račun primaoca</dt>
+            <dd>{{ p.merchantAccount }}</dd>
+            <dt>Sadržaj QR koda</dt>
+            <dd class="payload" data-testid="payload">{{ p.payload }}</dd>
+          </dl>
+        </details>
+      </section>
+    }
+  }
+}

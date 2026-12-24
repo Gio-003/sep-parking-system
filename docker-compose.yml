@@ -1,0 +1,257 @@
+# Plaćanje karticom u Docker-u: acquirer-bank, card-plugin, bank-payment-form, psp-checkout i
+# njihov PostgreSQL. PSP Core (psp-backend) za sada radi lokalno na :8080. Uputstvo: docker/README.md.
+#
+#   cp .env.example .env              # popuni tajne (.env se ne commituje)
+#   scripts/mtls/generate-certs.sh    # certs/ (montira se read-only, nikad ne ulazi u image)
+#   docker compose up -d --build
+#
+# Plaćanje QR kodom (qr-plugin, bank-mobile) je u profilu "qr", a parking sistem (parking-backend,
+# parking-frontend) u profilu "parking", pa ih podrazumevani start ne pokreće i ne traži njihove
+# promenljive:
+#   docker compose --profile qr --profile parking up -d --build
+#
+# Sve je HTTPS (sertifikati: scripts/mtls/generate-certs.sh). Objavljeno na host: 8082 (banka),
+# 8083 (card-plugin: Core i povratak kupca), 4201 (forma banke), 4202 (checkout);
+# sa profilom qr i 8084 (qr-plugin: Core i povratak kupca) i 4204 (mobilna aplikacija banke);
+# sa profilom parking i 8085 (parking API i webhook PSP-a) i 4203 (parking aplikacija).
+# mTLS portovi 9082 i 9083, baza i health portovi su samo u docker mreži / u kontejneru.
+
+name: sep-parking
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?postavi POSTGRES_PASSWORD u .env}
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:?postavi BANK_DB_PASSWORD u .env}
+      CARD_DB_PASSWORD: ${CARD_DB_PASSWORD:?postavi CARD_DB_PASSWORD u .env}
+      # opciono: bez njih 15-qr-plugin.sh i 20-parking.sh preskaču svoju bazu
+      QR_DB_PASSWORD: ${QR_DB_PASSWORD:-}
+      PARKING_DB_PASSWORD: ${PARKING_DB_PASSWORD:-}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      # pokreće se samo nad praznim volume-om (docker compose down -v briše podatke)
+      - ./docker/postgres/init:/docker-entrypoint-initdb.d:ro
+    # port se ne objavljuje: baza je samo za servise u mreži (lokalni PostgreSQL ionako drži 5432)
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d postgres"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  acquirer-bank:
+    build: ./acquirer-bank
+    image: sep-parking/acquirer-bank:local
+    environment:
+      # docker,dev SAMO za ručni test: seed pri prvom startu ispisuje CVV-ove test kartica u log
+      SPRING_PROFILES_ACTIVE: ${BANK_SPRING_PROFILES:-docker}
+      BANK_DB_PASSWORD: ${BANK_DB_PASSWORD:?}
+      BANK_PAN_HMAC_KEY: ${BANK_PAN_HMAC_KEY:?postavi BANK_PAN_HMAC_KEY u .env}
+      BANK_CVK: ${BANK_CVK:?postavi BANK_CVK u .env}
+      BANK_TLS_KEYSTORE_PASSWORD: ${BANK_TLS_KEYSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+      BANK_TLS_TRUSTSTORE_PASSWORD: ${BANK_TLS_TRUSTSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+      # mobilna aplikacija (QR): JWT tajna klijenata; bez nje (i bez profila dev) prijava je isključena
+      BANK_MOBILE_JWT_SECRET: ${BANK_MOBILE_JWT_SECRET:-}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "8082:8082"          # HTTPS forma (browser); 9082 (mTLS, /bank/api/**) samo u mreži
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8091/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
+  card-plugin:
+    build: ./card-plugin
+    image: sep-parking/card-plugin:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      CARD_DB_PASSWORD: ${CARD_DB_PASSWORD:?}
+      PSP_INTERNAL_TOKEN: ${PSP_INTERNAL_TOKEN:?postavi PSP_INTERNAL_TOKEN u .env (isti kao PSP_CARD_PLUGIN_TOKEN Core-a)}
+      CARD_TLS_KEYSTORE_PASSWORD: ${CARD_TLS_KEYSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+      CARD_TLS_TRUSTSTORE_PASSWORD: ${CARD_TLS_TRUSTSTORE_PASSWORD:?prepiši iz certs/passwords.env}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "8083:8083"          # Core (/card/api/**) i povratak kupca; 9083 (mTLS callback banke) samo u mreži
+    extra_hosts:
+      # Core radi lokalno na hostu; na Linux-u host.docker.internal ne postoji bez ovoga
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8093/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
+  bank-payment-form:
+    build: ./bank-payment-form
+    image: sep-parking/bank-payment-form:local
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro          # web.crt, web.key (HTTPS)
+    environment:
+      API_URL: https://localhost:8082      # adresa banke kako je vidi browser kupca
+    ports:
+      - "4201:8080"
+    depends_on:
+      acquirer-bank:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  psp-checkout:
+    build: ./psp-checkout
+    image: sep-parking/psp-checkout:local
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro          # web.crt, web.key (HTTPS)
+    environment:
+      API_URL: https://localhost:8443      # PSP Core kako ga vidi browser kupca (Core radi lokalno)
+    ports:
+      - "4202:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # --- Plaćanje QR kodom (profil qr) ---
+  qr-plugin:
+    profiles: [qr]
+    build: ./qr-plugin
+    image: sep-parking/qr-plugin:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      QR_DB_PASSWORD: ${QR_DB_PASSWORD:-}
+      # isti kao PSP_QR_PLUGIN_TOKEN u psp-backend/.env
+      PSP_INTERNAL_TOKEN: ${QR_INTERNAL_TOKEN:-}
+      QR_TLS_KEYSTORE_PASSWORD: ${QR_TLS_KEYSTORE_PASSWORD:-}
+      QR_TLS_TRUSTSTORE_PASSWORD: ${QR_TLS_TRUSTSTORE_PASSWORD:-}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "8084:8084"          # Core (/qr/api/**) i povratak kupca sa stranice sa QR kodom
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      acquirer-bank:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8094/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
+  bank-mobile:
+    profiles: [qr]
+    build: ./bank-mobile
+    image: sep-parking/bank-mobile:local
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro          # web.crt, web.key (HTTPS)
+    environment:
+      API_URL: https://localhost:8082      # banka kako je vidi browser telefona/laptopa
+    ports:
+      - "4204:8080"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # HTTPS ulaz za mobilnu aplikaciju na telefonu (iPhone u istoj Wi-Fi mreži); pre prvog starta
+  # scripts/mobile/lan-https.sh (sertifikat za IP laptopa i MOBILE_LAN_ORIGIN u .env)
+  mobile-lan:
+    profiles: [mobile-lan]
+    image: nginxinc/nginx-unprivileged:1.29-alpine
+    environment:
+      MOBILE_LAN_ORIGIN: ${MOBILE_LAN_ORIGIN:-}
+    volumes:
+      - ./docker/mobile-lan/default.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "4443:4443"          # telefon: https://<IP laptopa>:4443
+    depends_on:
+      bank-mobile:
+        condition: service_healthy
+      acquirer-bank:
+        condition: service_healthy
+
+  # --- Parking sistem (profil parking) ---
+  parking-backend:
+    profiles: [parking]
+    build: ./parking-backend
+    image: sep-parking/parking-backend:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      # aplikacija ne startuje bez lozinke baze i JWT tajne (najmanje 64 bajta)
+      PARKING_DB_PASSWORD: ${PARKING_DB_PASSWORD:-}
+      PARKING_JWT_SECRET: ${PARKING_JWT_SECRET:-}
+      # pristupni podaci iz PSP-a (registracija klijenta); bez njih plaćanje vraća 503
+      PARKING_PSP_MERCHANT_ID: ${PARKING_PSP_MERCHANT_ID:-}
+      PARKING_PSP_API_KEY: ${PARKING_PSP_API_KEY:-}
+      PARKING_PSP_WEBHOOK_SECRET: ${PARKING_PSP_WEBHOOK_SECRET:-}
+      # browser origin parking aplikacije (CORS)
+      PARKING_FRONTEND_URL: https://localhost:4203
+      # HTTPS: lozinke keystore-a iz certs/passwords.env (PARKING_TLS_*)
+      PARKING_TLS_KEYSTORE_PASSWORD: ${PARKING_TLS_KEYSTORE_PASSWORD:-}
+      PARKING_TLS_TRUSTSTORE_PASSWORD: ${PARKING_TLS_TRUSTSTORE_PASSWORD:-}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "8085:8085"          # API za parking-frontend i webhook PSP-a (Core šalje na localhost:8085)
+    extra_hosts:
+      # Core radi lokalno na hostu; na Linux-u host.docker.internal ne postoji bez ovoga
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8095/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
+  parking-frontend:
+    profiles: [parking]
+    build: ./parking-frontend
+    image: sep-parking/parking-frontend:local
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro          # web.crt, web.key (HTTPS)
+    environment:
+      API_URL: https://localhost:8085      # parking-backend kako ga vidi browser korisnika
+    ports:
+      - "4203:8080"
+    depends_on:
+      parking-backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8081/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  # --- Mesto za servise kolega (ne dodaje se u ovom koraku) ---
+  # psp-backend:    PSP Core (sep_db). Kad pređe ovde: plugin-i dobijaju CARD_CORE_URL / QR_CORE_URL=
+  #                 https://psp-backend:8443 (pa extra_hosts više ne treba), a Core
+  #                 PSP_CARD_PLUGIN_URL=https://card-plugin:8083/card i PSP_QR_PLUGIN_URL=https://qr-plugin:8084/qr.
+  #                 Browser i dalje ide na localhost (psp-checkout API_URL, *_CORE_PUBLIC_URL).
+  #                 Tada i parking-backend dobija PARKING_PSP_URL=https://psp-backend:8443.
+  # psp-dashboard:  Angular dashboard (4200), po uzoru na psp-checkout (nginx + config.json).
+  # Baza sep_db: posebna init skripta u docker/postgres/init (svoj korisnik po servisu).
+
+volumes:
+  pgdata:

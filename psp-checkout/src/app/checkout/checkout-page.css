@@ -1,0 +1,46 @@
+.summary {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 0 0 8px;
+}
+
+.summary dt {
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+
+.summary dd {
+  margin: 2px 0 0;
+  font-weight: 600;
+}
+
+.amount {
+  font-size: 1.4rem;
+}
+
+.remaining {
+  margin: 0 0 20px;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+
+.methods {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.method {
+  width: 100%;
+}
+
+.back {
+  margin: 20px 0 0;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.back a {
+  color: var(--muted);
+}

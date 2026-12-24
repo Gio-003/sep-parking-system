@@ -1,0 +1,40 @@
+<nav class="navbar">
+  <div class="navbar-left" (click)="goHome()">
+    Payment System Provider
+  </div>
+
+  <div class="navbar-right">
+    <button *ngIf="hasSignedIn()" class="menu-btn" (click)="toggleMenu()">
+      ☰
+    </button>
+  </div>
+</nav>
+
+<!-- Overlay iza bočnog menija -->
+<div class="menu-overlay" *ngIf="showMenu" (click)="closeMenu()">
+</div>
+
+<!-- Bočni meni -->
+<div class="side-menu" [class.open]="showMenu">
+
+  <!-- Informacije o korisniku -->
+  <div class="user-info">
+    Hello, {{ userName() }}
+  </div>
+
+  <!-- Klijenti -->
+  <div *ngIf="userRole() === 'SUPER_ADMIN'" class="side-menu-item" (click)="goToClients()">
+    Clients
+  </div>
+
+  <!-- Details – vidljivo samo za CLIENT -->
+  <div *ngIf="userRole() === 'CLIENT'" class="side-menu-item" (click)="goToDetails()">
+    Details
+  </div>
+
+  <!-- Logout -->
+  <div class="side-menu-item logout" (click)="logout()">
+    Log Out
+  </div>
+
+</div>

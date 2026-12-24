@@ -1,0 +1,93 @@
+@switch (state()) {
+  @case ('loading') {
+    <section class="card notice" data-testid="loading" aria-busy="true">
+      <p>Učitavanje podataka o plaćanju…</p>
+    </section>
+  }
+
+  @case ('closed') {
+    @if (closed(); as c) {
+      <section class="card notice" data-testid="closed" role="alert">
+        <h1 data-testid="closed-message">{{ c.message }}</h1>
+        @if (c.detail) {
+          <p>{{ c.detail }}</p>
+        }
+        @if (c.returnUrl) {
+          <a class="button secondary" [href]="c.returnUrl" data-testid="return-link">
+            Povratak na prodavca
+          </a>
+        }
+      </section>
+    }
+  }
+
+  @case ('leaving') {
+    <section class="card notice" data-testid="leaving" role="status">
+      <h1>Preusmeravanje na stranicu za plaćanje…</h1>
+      @if (continueUrl(); as url) {
+        <a class="button" [href]="url" (click)="continueNow($event)" data-testid="continue-link">
+          Nastavi
+        </a>
+      }
+    </section>
+  }
+
+  @case ('inProgress') {
+    <section class="card notice" data-testid="in-progress">
+      <h1>Plaćanje je u toku</h1>
+      @if (continueUrl(); as url) {
+        <p>Način plaćanja je već izabran. Plaćanje možete nastaviti na stranici servisa.</p>
+        <a class="button" [href]="url" (click)="continueNow($event)" data-testid="continue-link">
+          Nastavi plaćanje
+        </a>
+      } @else {
+        <p>Način plaćanja je već izabran.</p>
+      }
+      <p>
+        <a [href]="returnUrl" data-testid="return-link">Povratak na prodavca</a>
+      </p>
+    </section>
+  }
+}
+
+@if (state() === 'choose' || state() === 'choosing') {
+  @if (view(); as v) {
+    <section class="card" data-testid="checkout">
+      <dl class="summary">
+        <div>
+          <dt>Prodavac</dt>
+          <dd data-testid="merchant">{{ v.merchantName }}</dd>
+        </div>
+        <div>
+          <dt>Iznos</dt>
+          <dd class="amount" data-testid="amount">{{ v.amount | number: '1.2-2' }} {{ v.currency }}</dd>
+        </div>
+      </dl>
+      <p class="remaining" data-testid="remaining">
+        Izaberite način plaćanja u roku od <strong>{{ remainingLabel() }}</strong>
+      </p>
+
+      <div class="methods" role="group" aria-label="Način plaćanja">
+        @for (m of v.methods; track m.code) {
+          <button
+            type="button"
+            class="button method"
+            [disabled]="state() !== 'choose'"
+            [attr.aria-busy]="chosen() === m.code"
+            [attr.data-method]="m.code"
+            (click)="choose(m.code)"
+          >
+            {{ chosen() === m.code ? 'Povezivanje…' : m.name }}
+          </button>
+        }
+      </div>
+
+      @if (error()) {
+        <p class="form-error" role="alert" data-testid="error">{{ error() }}</p>
+      }
+      <p class="back">
+        <a [href]="returnUrl" data-testid="cancel-link">Odustani i vrati se na prodavca</a>
+      </p>
+    </section>
+  }
+}

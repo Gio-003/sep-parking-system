@@ -1,0 +1,42 @@
+.result.success h1 {
+  color: var(--success);
+}
+
+.result.failure h1 {
+  color: var(--danger);
+}
+
+.result.warning h1 {
+  color: var(--warning);
+}
+
+.ref {
+  margin: 16px 0 0;
+}
+
+.actions {
+  margin: 20px 0 0;
+  text-align: center;
+}
+
+.spinner {
+  width: 32px;
+  height: 32px;
+  margin: 0 auto 12px;
+  border: 3px solid var(--accent-soft);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 0.9s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spinner {
+    animation: none;
+  }
+}

@@ -1,0 +1,53 @@
+.zones {
+  display: grid;
+  gap: 16px;
+}
+
+.zones .card + .card {
+  margin-top: 0;
+}
+
+.zone-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+
+.zone-head h2 {
+  margin: 2px 0 0;
+  font-size: 1.15rem;
+}
+
+.code {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--muted);
+  letter-spacing: 0.05em;
+}
+
+.zone p {
+  margin: 8px 0 16px;
+}
+
+.prices {
+  width: 100%;
+  margin: 16px 0;
+  border-collapse: collapse;
+  font-size: 0.95rem;
+}
+
+.prices caption {
+  text-align: left;
+  padding-bottom: 4px;
+}
+
+.prices td {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+}
+
+.price {
+  text-align: right;
+  font-weight: 600;
+}

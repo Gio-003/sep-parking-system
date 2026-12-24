@@ -1,0 +1,286 @@
+
+<div class="details-container">
+
+  <!-- HEADER -->
+  <div class="details-header">
+    <div>
+      <h1>Client Profile</h1>
+      <p>View and manage your client information and payment methods.</p>
+    </div>
+  </div>
+
+  <!-- MESSAGES -->
+  <div *ngIf="loading" class="loading">
+    Loading client information...
+  </div>
+
+  <div *ngIf="errorMessage" class="error-message">
+    {{ errorMessage }}
+  </div>
+
+  <div *ngIf="successMessage" class="success-message">
+    {{ successMessage }}
+  </div>
+
+  <!-- CLIENT DETAILS -->
+  <div *ngIf="client && !loading" class="details-card">
+
+    <div class="section-header">
+      <div>
+        <h2>Client Information</h2>
+        <p>Your registered client details.</p>
+      </div>
+
+      <button
+        *ngIf="!editMode"
+        type="button"
+        class="edit-btn"
+        (click)="enableEdit()">
+        Edit Information
+      </button>
+    </div>
+
+    <!-- CLIENT INFORMATION -->
+    <div class="form-grid">
+
+      <div class="form-group">
+        <label>Client ID</label>
+        <input
+          type="text"
+          [value]="client.id"
+          disabled>
+      </div>
+
+      <div class="form-group">
+        <label>Merchant ID</label>
+        <input
+          type="text"
+          [value]="client.merchantId"
+          disabled>
+      </div>
+
+      <div class="form-group">
+        <label>Client Name</label>
+        <input
+          type="text"
+          name="name"
+          [(ngModel)]="editForm.name"
+          [disabled]="!editMode"
+          required>
+      </div>
+
+      <div class="form-group">
+        <label>Contact Email</label>
+        <input
+          type="email"
+          name="contactEmail"
+          [(ngModel)]="editForm.contactEmail"
+          [disabled]="!editMode"
+          required>
+      </div>
+
+      <div class="form-group full-width">
+        <label>Success URL</label>
+        <input
+          type="url"
+          name="successUrl"
+          [(ngModel)]="editForm.successUrl"
+          [disabled]="!editMode"
+          required>
+      </div>
+
+      <div class="form-group full-width">
+        <label>Failed URL</label>
+        <input
+          type="url"
+          name="failedUrl"
+          [(ngModel)]="editForm.failedUrl"
+          [disabled]="!editMode"
+          required>
+      </div>
+
+      <div class="form-group full-width">
+        <label>Error URL</label>
+        <input
+          type="url"
+          name="errorUrl"
+          [(ngModel)]="editForm.errorUrl"
+          [disabled]="!editMode"
+          required>
+      </div>
+
+      <div class="form-group full-width">
+        <label>Created At</label>
+        <input
+          type="text"
+          [value]="client.createdAt | date:'dd.MM.yyyy. HH:mm'"
+          disabled>
+      </div>
+
+    </div>
+
+    <!-- CLIENT STATUS -->
+    <div class="status-section">
+
+      <div>
+        <label>Client Status</label>
+
+        <span
+          class="status-badge"
+          [class.active]="client.active"
+          [class.inactive]="!client.active">
+
+          {{ client.active ? 'Active' : 'Inactive' }}
+
+        </span>
+      </div>
+
+    </div>
+
+    <!-- EDIT ACTIONS -->
+    <div *ngIf="editMode" class="form-actions">
+
+      <button
+        type="button"
+        class="cancel-btn"
+        [disabled]="saving"
+        (click)="cancelEdit()">
+        Cancel
+      </button>
+
+      <button
+        type="button"
+        class="save-btn"
+        [disabled]="saving"
+        (click)="saveChanges()">
+
+        {{ saving ? 'Saving...' : 'Save Changes' }}
+
+      </button>
+
+    </div>
+
+    <!-- PAYMENT METHODS -->
+    <div class="payment-methods-section">
+
+      <div class="section-header">
+        <div>
+          <h2>Payment Methods</h2>
+          <p>Manage the payment methods available for your account.</p>
+        </div>
+      </div>
+
+      <div *ngIf="loadingPayments" class="loading">
+        Loading payment methods...
+      </div>
+
+      <div
+        *ngIf="!loadingPayments && paymentMethods.length === 0"
+        class="empty-methods">
+
+        No payment methods available.
+
+      </div>
+
+      <div
+        *ngIf="!loadingPayments && paymentMethods.length > 0"
+        class="payment-methods-grid">
+
+        <div
+          class="payment-method-card"
+          *ngFor="let method of paymentMethods">
+
+          <div class="payment-method-header">
+
+            <div>
+              <h3>{{ method.name }}</h3>
+              <span class="method-code">{{ method.code }}</span>
+            </div>
+
+            <span
+              class="method-status"
+              [class.method-active]="method.subscribed && method.active"
+              [class.method-inactive]="method.subscribed && !method.active"
+              [class.method-not-subscribed]="!method.subscribed">
+
+              {{
+                method.subscribed
+                  ? (method.active ? 'Active' : 'Inactive')
+                  : 'Not subscribed'
+              }}
+
+            </span>
+
+          </div>
+
+          <div class="method-info">
+
+            <div class="method-info-row">
+              <span>Available</span>
+
+              <span
+                [class.yes]="method.available"
+                [class.no]="!method.available">
+
+                {{ method.available ? 'Yes' : 'No' }}
+
+              </span>
+            </div>
+
+            <div class="method-info-row">
+              <span>Subscribed</span>
+
+              <span
+                [class.yes]="method.subscribed"
+                [class.no]="!method.subscribed">
+
+                {{ method.subscribed ? 'Yes' : 'No' }}
+
+              </span>
+            </div>
+
+          </div>
+
+          <!-- PAYMENT METHOD ACTIONS -->
+          <div class="payment-method-actions">
+
+            <button
+              *ngIf="!method.subscribed && method.available"
+              class="subscribe-btn"
+              (click)="subscribeToPaymentMethod(method)">
+
+              Subscribe
+
+            </button>
+
+            <button
+              *ngIf="method.subscribed"
+              class="toggle-btn"
+              [class.deactivate-btn]="method.active"
+              [class.activate-btn]="!method.active"
+              (click)="togglePaymentMethod(method)">
+
+              {{ method.active ? 'Deactivate' : 'Activate' }}
+
+            </button>
+
+            <button
+              *ngIf="!method.subscribed && !method.available"
+              class="unavailable-btn"
+              disabled>
+
+              Unavailable
+
+            </button>
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </div>
+
+  </div>
+
+</div>

@@ -1,0 +1,267 @@
+.add-client-container {
+  display: flex;
+  justify-content: center;
+  padding: 40px 20px;
+  min-height: calc(100vh - 70px);
+  background: #f5f2ea;
+}
+
+.form-card,
+.success-card {
+  width: 100%;
+  max-width: 600px;
+  height: fit-content;
+  background: white;
+  padding: 35px;
+  border-radius: 12px;
+  box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
+}
+
+.page-header {
+  margin-bottom: 30px;
+}
+
+.page-header h1 {
+  font-size: 28px;
+  color: #233f41;
+  margin-bottom: 8px;
+}
+
+.page-header p {
+  color: #777;
+  font-size: 15px;
+}
+
+.form-group {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: 22px;
+}
+
+.form-group label {
+  font-size: 15px;
+  font-weight: 600;
+  color: #233f41;
+  margin-bottom: 8px;
+}
+
+.form-group input {
+  padding: 12px 14px;
+  border: 1px solid #d5d5d5;
+  border-radius: 7px;
+  font-size: 15px;
+  outline: none;
+  transition: border-color 0.2s;
+}
+
+.form-group input:focus {
+  border-color: #7c9d9c;
+}
+
+.form-group input::placeholder {
+  color: #aaa;
+}
+
+.submit-btn {
+  width: 100%;
+  padding: 13px;
+  margin-top: 10px;
+  background: #233f41;
+  color: white;
+  border: none;
+  border-radius: 7px;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.submit-btn:hover:not(:disabled) {
+  background: #355c5e;
+}
+
+.submit-btn:disabled {
+  background: #9aabaa;
+  cursor: not-allowed;
+}
+
+.error-message {
+  color: #c0392b;
+  background: #fceaea;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 14px;
+  margin-bottom: 15px;
+}
+
+/* SUCCESS RESPONSE */
+
+.success-header {
+  text-align: center;
+  margin-bottom: 30px;
+}
+
+.success-icon {
+  width: 55px;
+  height: 55px;
+  margin: 0 auto 15px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #e3f3e9;
+  color: #27834c;
+  border-radius: 50%;
+  font-size: 30px;
+  font-weight: bold;
+}
+
+.success-header h1 {
+  font-size: 25px;
+  color: #233f41;
+  margin-bottom: 8px;
+}
+
+.success-header p {
+  color: #777;
+  font-size: 14px;
+}
+
+.response-section,
+.credentials-section {
+  margin-bottom: 25px;
+}
+
+.response-section h2,
+.credentials-section h2 {
+  color: #233f41;
+  font-size: 19px;
+  margin-bottom: 18px;
+}
+
+.info-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 15px;
+  padding: 13px 0;
+  border-bottom: 1px solid #eee;
+}
+
+.info-row span {
+  color: #777;
+  font-size: 14px;
+}
+
+.info-row strong {
+  color: #233f41;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.credentials-warning {
+  background: #fff6df;
+  color: #8a681c;
+  padding: 12px;
+  border-radius: 6px;
+  font-size: 13px;
+  line-height: 1.5;
+  margin-bottom: 20px;
+}
+
+.credential-item {
+  margin-bottom: 18px;
+}
+
+.credential-item label {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  color: #233f41;
+  margin-bottom: 8px;
+}
+
+.credential-value {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 11px;
+  background: #f5f2ea;
+  border-radius: 7px;
+}
+
+.credential-value span {
+  font-size: 13px;
+  color: #233f41;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.copy-btn {
+  flex-shrink: 0;
+  padding: 7px 13px;
+  background: #7c9d9c;
+  color: white;
+  border: none;
+  border-radius: 5px;
+  cursor: pointer;
+  font-size: 13px;
+}
+
+.copy-btn:hover {
+  background: #5f8180;
+}
+
+@media (max-width: 600px) {
+
+  .add-client-container {
+    padding: 20px 12px;
+  }
+
+  .form-card,
+  .success-card {
+    padding: 22px;
+  }
+
+  .info-row {
+    flex-direction: column;
+    gap: 5px;
+  }
+
+  .info-row strong {
+    text-align: left;
+  }
+
+}
+
+.add-client-container {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  padding: 40px 20px;
+  min-height: calc(100vh - 70px);
+  background: #f5f2ea;
+}
+
+.show-client-btn {
+  position: absolute;
+  top: 25px;
+  right: 30px;
+
+  padding: 10px 20px;
+  background: #7c9d9c;
+  color: white;
+
+  border: none;
+  border-radius: 7px;
+
+  font-size: 15px;
+  font-weight: 600;
+
+  cursor: pointer;
+  transition: background 0.2s;
+}
+
+.show-client-btn:hover {
+  background: #5f8180;
+}
