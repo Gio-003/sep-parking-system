@@ -6,8 +6,8 @@ import lombok.*;
 import java.time.Instant;
 
 /**
- * Trag promena sesije: nastanak (fromStatus null), istek, a na KO i produženja (promena
- * {@code endAt} bez promene statusa). Nikad se ne menja ni briše.
+ * Trag promena sesije: nastanak (fromStatus null), istek, GRACE i produženja (promena
+ * {@code endAt} bez promene statusa, ili GRACE → ACTIVE). Nikad se ne menja ni briše.
  */
 @Entity
 @Table(name = "session_status_history",
@@ -25,6 +25,11 @@ public class SessionStatusHistory {
     @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "session_id", nullable = false, updatable = false)
     private ParkingSession session;
+
+    /** produženje koje je izazvalo promenu; null za nastanak i istek bez produženja */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "extension_id", updatable = false)
+    private SessionExtension extension;
 
     @Enumerated(EnumType.STRING)
     @Column(name = "from_status", length = 16, updatable = false)

@@ -18,7 +18,8 @@ import java.util.UUID;
  * sesiju i čuva podatke o ...").
  * <p>
  * {@code amountPaid} je zbir svih uplata (prva + produženja, KO). {@code version} je optimističko
- * zaključavanje za produženje (KO, specijalni slučaj 6).
+ * zaključavanje za produženje (KO, specijalni slučaj 6). Status {@code GRACE}: istekla, a
+ * produženje pokrenuto pre isteka još čeka ishod plaćanja.
  */
 @Entity
 @Table(name = "parking_session",
