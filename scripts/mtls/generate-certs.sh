@@ -87,6 +87,7 @@ permitted;DNS.3 = qr-plugin
 permitted;DNS.4 = psp-backend
 permitted;DNS.5 = parking-backend
 permitted;DNS.6 = host.docker.internal
+permitted;DNS.7 = paypal-plugin
 permitted;IP.0 = 127.0.0.1/255.255.255.255
 EOF
 
@@ -136,6 +137,7 @@ EOF
 issue acquirer-bank BANK
 issue card-plugin CARD
 issue qr-plugin QR
+issue paypal-plugin PAYPAL
 issue psp-backend PSP host.docker.internal
 issue parking-backend PARKING host.docker.internal
 
@@ -180,6 +182,12 @@ QR_TLS_KEYSTORE=$(java_path "$OUT/qr-plugin-keystore.p12")
 QR_TLS_KEYSTORE_PASSWORD=$QR_KS_PW
 QR_TLS_TRUSTSTORE=$(java_path "$OUT/qr-plugin-truststore.p12")
 QR_TLS_TRUSTSTORE_PASSWORD=$QR_TS_PW
+
+# --- paypal-plugin/.env ---
+PAYPAL_TLS_KEYSTORE=$(java_path "$OUT/paypal-plugin-keystore.p12")
+PAYPAL_TLS_KEYSTORE_PASSWORD=$PAYPAL_KS_PW
+PAYPAL_TLS_TRUSTSTORE=$(java_path "$OUT/paypal-plugin-truststore.p12")
+PAYPAL_TLS_TRUSTSTORE_PASSWORD=$PAYPAL_TS_PW
 
 # --- psp-backend/.env ---
 PSP_TLS_KEYSTORE=$(java_path "$OUT/psp-backend-keystore.p12")

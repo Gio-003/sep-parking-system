@@ -27,6 +27,7 @@ services:
       CARD_DB_PASSWORD: ${CARD_DB_PASSWORD:?postavi CARD_DB_PASSWORD u .env}
       # opciono: bez njih 15-qr-plugin.sh i 20-parking.sh preskaču svoju bazu
       QR_DB_PASSWORD: ${QR_DB_PASSWORD:-}
+      PAYPAL_DB_PASSWORD: ${PAYPAL_DB_PASSWORD:-}
       PARKING_DB_PASSWORD: ${PARKING_DB_PASSWORD:-}
     volumes:
       - pgdata:/var/lib/postgresql/data
@@ -150,6 +151,34 @@ services:
         condition: service_healthy
     healthcheck:
       test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8094/actuator/health"]
+      interval: 10s
+      timeout: 3s
+      retries: 6
+      start_period: 90s
+
+  paypal-plugin:
+    profiles: [paypal]
+    build: ./paypal-plugin
+    image: sep-parking/paypal-plugin:local
+    environment:
+      SPRING_PROFILES_ACTIVE: docker
+      PAYPAL_DB_PASSWORD: ${PAYPAL_DB_PASSWORD:-}
+      PSP_INTERNAL_TOKEN: ${PAYPAL_INTERNAL_TOKEN:-}
+      PAYPAL_CLIENT_ID: ${PAYPAL_CLIENT_ID:-}
+      PAYPAL_CLIENT_SECRET: ${PAYPAL_CLIENT_SECRET:-}
+      PAYPAL_TLS_KEYSTORE_PASSWORD: ${PAYPAL_TLS_KEYSTORE_PASSWORD:-}
+      PAYPAL_TLS_TRUSTSTORE_PASSWORD: ${PAYPAL_TLS_TRUSTSTORE_PASSWORD:-}
+    volumes:
+      - ${CERTS_DIR:-./certs}:/certs:ro
+    ports:
+      - "8086:8086"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8096/actuator/health"]
       interval: 10s
       timeout: 3s
       retries: 6
