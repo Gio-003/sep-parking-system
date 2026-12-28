@@ -113,6 +113,14 @@ public class TransactionTransitions {
             log.warn("Plugin {} je javio status za transakciju {} sa drugim paymentId", code, pspTransactionId);
             return new Outcome(Result.CONFLICT, t.getStatus(), "paymentId se ne poklapa");
         }
+        if (report.status() == TransactionStatus.REFUNDED) {
+            return applyRefunded(t, code, report, detail);
+        }
+        if (t.getStatus() == TransactionStatus.REFUND_PENDING || t.getStatus() == TransactionStatus.REFUNDED) {
+            log.warn("Plugin {} javlja {} za transakciju {} koja je u refundaciji ({})", code, report.status(),
+                    pspTransactionId, t.getStatus());
+            return new Outcome(Result.CONFLICT, t.getStatus(), "Transakcija je već u završnom statusu");
+        }
         if (t.getStatus().isFinal()) {
             if (t.getStatus() == report.status()) {
                 return new Outcome(Result.UNCHANGED, t.getStatus(), null);
@@ -139,6 +147,83 @@ public class TransactionTransitions {
         outbox.enqueue(t, now);
         log.info("Transakcija {}: {} -> {} ({})", pspTransactionId, from, report.status(), detail);
         return new Outcome(Result.APPLIED, report.status(), null);
+    }
+
+    /**
+     * SUCCESS → REFUND_PENDING na zahtev prodavca. Ponovljen zahtev na već REFUND_PENDING ili
+     * REFUNDED ništa ne menja.
+     */
+    @Transactional
+    public Outcome startRefund(UUID pspTransactionId, Long clientId) {
+        PspTransaction t = transactions.findForUpdate(pspTransactionId).orElse(null);
+        if (t == null || !clientId.equals(t.getClient().getId())) {
+            return new Outcome(Result.NOT_FOUND, null, "Transakcija ne postoji");
+        }
+        if (t.getStatus() == TransactionStatus.REFUNDED || t.getStatus() == TransactionStatus.REFUND_PENDING) {
+            return new Outcome(Result.UNCHANGED, t.getStatus(), null);
+        }
+        if (t.getStatus() != TransactionStatus.SUCCESS) {
+            return new Outcome(Result.CONFLICT, t.getStatus(), "Refundacija je moguća samo za SUCCESS");
+        }
+        Instant now = Instant.now(clock);
+        t.setStatus(TransactionStatus.REFUND_PENDING);
+        t.setUpdatedAt(now);
+        transactions.saveAndFlush(t);
+        record(t, TransactionStatus.SUCCESS, TransactionStatus.REFUND_PENDING, EventSource.MERCHANT,
+                "refund", now);
+        outbox.enqueue(t, now);
+        log.info("Transakcija {}: SUCCESS -> REFUND_PENDING", pspTransactionId);
+        return new Outcome(Result.APPLIED, TransactionStatus.REFUND_PENDING, null);
+    }
+
+    /** REFUND_PENDING (ili SUCCESS ako je plugin javio REFUNDED pre Core-a) → REFUNDED. */
+    @Transactional
+    public Outcome completeRefund(UUID pspTransactionId, String detail) {
+        PspTransaction t = transactions.findForUpdate(pspTransactionId).orElse(null);
+        if (t == null) {
+            return new Outcome(Result.NOT_FOUND, null, "Transakcija ne postoji");
+        }
+        return applyRefunded(t, t.getPaymentMethod(), new PluginStatusReport(TransactionStatus.REFUNDED,
+                t.getPaymentId(), t.getStan(), t.getPspTimestamp(), t.getGlobalTransactionId(),
+                t.getAcquirerTimestamp()), detail);
+    }
+
+    private Outcome applyRefunded(PspTransaction t, String code, PluginStatusReport report, String detail) {
+        UUID pspTransactionId = t.getPspTransactionId();
+        if (!code.equals(t.getPaymentMethod())) {
+            return new Outcome(Result.CONFLICT, t.getStatus(), "Transakcija se ne plaća ovim načinom plaćanja");
+        }
+        if (t.getPaymentId() != null && report.paymentId() != null && !t.getPaymentId().equals(report.paymentId())) {
+            return new Outcome(Result.CONFLICT, t.getStatus(), "paymentId se ne poklapa");
+        }
+        if (t.getStatus() == TransactionStatus.REFUNDED) {
+            return new Outcome(Result.UNCHANGED, t.getStatus(), null);
+        }
+        if (t.getStatus() != TransactionStatus.SUCCESS && t.getStatus() != TransactionStatus.REFUND_PENDING) {
+            log.warn("Plugin {} javlja REFUNDED za transakciju {} koja je {}", code, pspTransactionId, t.getStatus());
+            return new Outcome(Result.CONFLICT, t.getStatus(), "Refundacija je moguća samo za SUCCESS");
+        }
+        Instant now = Instant.now(clock);
+        if (t.getStatus() == TransactionStatus.SUCCESS) {
+            t.setStatus(TransactionStatus.REFUND_PENDING);
+            t.setUpdatedAt(now);
+            transactions.saveAndFlush(t);
+            record(t, TransactionStatus.SUCCESS, TransactionStatus.REFUND_PENDING, EventSource.PLUGIN, detail, now);
+            outbox.enqueue(t, now);
+        }
+        if (report.globalTransactionId() != null) {
+            t.setGlobalTransactionId(report.globalTransactionId());
+        }
+        if (report.acquirerTimestamp() != null) {
+            t.setAcquirerTimestamp(micros(report.acquirerTimestamp()));
+        }
+        t.setStatus(TransactionStatus.REFUNDED);
+        t.setUpdatedAt(now);
+        transactions.saveAndFlush(t);
+        record(t, TransactionStatus.REFUND_PENDING, TransactionStatus.REFUNDED, EventSource.PLUGIN, detail, now);
+        outbox.enqueue(t, now);
+        log.info("Transakcija {}: REFUND_PENDING -> REFUNDED ({})", pspTransactionId, detail);
+        return new Outcome(Result.APPLIED, TransactionStatus.REFUNDED, null);
     }
 
     private void record(PspTransaction t, TransactionStatus from, TransactionStatus to, EventSource source,

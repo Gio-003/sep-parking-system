@@ -44,6 +44,7 @@ Obe tajne su opcione da bi dashboard radio i bez `.env`.
 | `/api/admin/**` | super admin | JWT + `@PreAuthorize("hasRole('SUPER_ADMIN')")` |
 | `/api/client/**` | klijent (prodavac) u dashboard-u | JWT + `@PreAuthorize("hasRole('CLIENT')")` |
 | `/api/v1/transactions` | backend prodavca | `X-Merchant-Id` + `X-Api-Key` |
+| `/api/v1/transactions/{id}/refund` | backend prodavca: refundacija `SUCCESS` | `X-Merchant-Id` + `X-Api-Key` |
 | `/api/internal/transactions/{id}/status` | plugin | `X-Internal-Token` |
 | `/checkout/api/{id}`, `/checkout/api/{id}/methods/{code}`, `/checkout/{id}/return` | browser kupca | javno (nepogodiv UUID) |
 
@@ -65,13 +66,14 @@ Podešavanja koja nisu deo dashboard ekrana (za sada samo Swagger):
    - Plugin odbio (400/409/422): transakcija prelazi u `ERROR` (`502`).
    - Ista metoda ponovo daje istu formu (init plugina je idempotentan), a druga metoda `409`.
 3. Plugin javlja završni status na `POST /api/internal/transactions/{id}/status`. Ako ne javi, `PluginStatusReconciler` posle 20 min sam pita plugin (`GET {pluginUrl}/api/payments/{id}`).
-4. Svaka promena statusa ide kroz `TransactionTransitions` (atomski `UPDATE`, audit u `transaction_event`, upis u webhook outbox u istoj DB transakciji). Završni status se više ne menja.
-5. `WebhookDispatcher` šalje webhook prodavcu:
+4. Svaka promena statusa ide kroz `TransactionTransitions` (atomski `UPDATE`, audit u `transaction_event`, upis u webhook outbox u istoj DB transakciji). `SUCCESS` sme u `REFUND_PENDING` pa `REFUNDED`; ostali završni statusi se ne menjaju.
+5. `POST /api/v1/transactions/{id}/refund` samo za `SUCCESS` tog prodavca. Plugin `200` odmah zatvara `REFUNDED`; `202` ostavlja `REFUND_PENDING`. `PluginStatusReconciler` proverava i `REFUND_PENDING`.
+6. `WebhookDispatcher` šalje webhook prodavcu:
    - Potpis je `X-PSP-Signature: t=…,v1=HMAC-SHA256(secret, t + "." + body)`.
    - Ponavljanja: 30 s, 1, 2, 4, 8, 16, 32 min, pa 3 × 1 h (11 pokušaja), zatim `FAILED` uz upozorenje u logu.
    - Isporuke se preuzimaju sa `FOR UPDATE SKIP LOCKED` i zakupom, pa ni dve instance PSP-a ne šalju isti događaj dvaput.
    - Svaki klijent ima ograničen broj istovremenih slanja (`max-in-flight-per-client`), pa spor klijent ne usporava ostale.
-6. Kupac se vraća preko `GET /checkout/{id}/return`. PSP ga prema statusu šalje na `successUrl`, `failedUrl` ili `errorUrl` prodavca. Dok ishod nije poznat, šalje ga na `successUrl` sa `&status=pending`.
+7. Kupac se vraća preko `GET /checkout/{id}/return`. PSP ga prema statusu šalje na `successUrl`, `failedUrl` ili `errorUrl` prodavca. Dok ishod nije poznat, šalje ga na `successUrl` sa `&status=pending`.
 
 **SSRF zaštita webhook-a:** `WebhookTargetGuard` razreši host i odbija ga ako je bilo koja adresa loopback, privatna, link-local, CGNAT, ULA ili IPv4 upakovan u IPv6. Proverava se pri čuvanju URL-a i pri svakom slanju. `PinnedHttpSender` (Apache HttpClient 5) se povezuje samo na adrese koje je provera vratila (bez novog DNS upita), ne prati preusmerenja i ne ponavlja zahtev sam.
 

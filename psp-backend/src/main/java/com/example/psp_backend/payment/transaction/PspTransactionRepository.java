@@ -22,6 +22,9 @@ public interface PspTransactionRepository extends JpaRepository<PspTransaction, 
 
     Optional<PspTransaction> findByPspTransactionId(UUID pspTransactionId);
 
+    /** refundacija i upit: samo transakcija ovog prodavca */
+    Optional<PspTransaction> findByPspTransactionIdAndClientId(UUID pspTransactionId, Long clientId);
+
     /** idempotencija init-a: jedna transakcija po prodavcu i porudžbini */
     Optional<PspTransaction> findByClientIdAndMerchantOrderId(Long clientId, String merchantOrderId);
 
@@ -88,4 +91,12 @@ public interface PspTransactionRepository extends JpaRepository<PspTransaction, 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query("update PspTransaction t set t.pluginCheckedAt = :now where t.id = :id")
     int markPluginChecked(@Param("id") Long id, @Param("now") Instant now);
+
+    /** REFUND_PENDING koje Core sme ponovo da pita; prvo one koje najduže nije proveravao */
+    @Query("""
+            select t.id from PspTransaction t
+            where t.status = com.example.psp_backend.payment.transaction.TransactionStatus.REFUND_PENDING
+              and (t.pluginCheckedAt is null or t.pluginCheckedAt <= :checkedBefore)
+            order by t.pluginCheckedAt asc nulls first, t.updatedAt asc""")
+    List<Long> findRefundPendingToCheck(@Param("checkedBefore") Instant checkedBefore, Pageable page);
 }

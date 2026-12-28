@@ -146,7 +146,7 @@ public class CheckoutService {
         if (status == TransactionStatus.REDIRECTED) {
             return new Choice(code, t.getPaymentUrl());
         }
-        if (status.isFinal()) {
+        if (status.isFinal() || status == TransactionStatus.REFUND_PENDING) {
             throw new BusinessException(HttpStatus.CONFLICT, "Plaćanje je završeno");
         }
         return null;

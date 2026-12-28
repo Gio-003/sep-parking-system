@@ -3,6 +3,7 @@ package com.example.psp_backend.payment.merchant;
 import com.example.psp_backend.common.exception.BusinessException;
 import com.example.psp_backend.payment.security.MerchantPrincipal;
 import com.example.psp_backend.payment.transaction.PspTransaction;
+import com.example.psp_backend.payment.transaction.RefundService;
 import com.example.psp_backend.payment.transaction.TransactionService;
 import com.example.psp_backend.payment.transaction.TransactionService.InitCommand;
 import com.example.psp_backend.payment.transaction.TransactionService.InitResult;
@@ -14,11 +15,14 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import java.util.UUID;
 
 /**
  * API za prodavca (parking): pokretanje plaćanja i upit statusa. Autentifikacija je API ključ
@@ -31,9 +35,11 @@ import org.springframework.web.bind.annotation.RestController;
 public class MerchantTransactionController {
 
     private final TransactionService service;
+    private final RefundService refunds;
 
-    public MerchantTransactionController(TransactionService service) {
+    public MerchantTransactionController(TransactionService service, RefundService refunds) {
         this.service = service;
+        this.refunds = refunds;
     }
 
     @PostMapping
@@ -62,5 +68,13 @@ public class MerchantTransactionController {
                 ? service.findByMerchantOrderId(merchant.clientId(), merchantOrderId)
                 : service.findByGlobalTransactionId(merchant.clientId(), globalTransactionId);
         return TransactionStatusResponse.of(t);
+    }
+
+    @PostMapping("/{pspTransactionId}/refund")
+    @Operation(summary = "Refundacija SUCCESS transakcije (200 REFUNDED, 202 REFUND_PENDING, 409 inače)")
+    ResponseEntity<TransactionStatusResponse> refund(@AuthenticationPrincipal MerchantPrincipal merchant,
+                                                     @PathVariable UUID pspTransactionId) {
+        RefundService.RefundResult result = refunds.refund(merchant.clientId(), pspTransactionId);
+        return ResponseEntity.status(result.httpStatus()).body(TransactionStatusResponse.of(result.transaction()));
     }
 }

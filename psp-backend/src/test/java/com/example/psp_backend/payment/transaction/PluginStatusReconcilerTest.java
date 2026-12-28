@@ -126,4 +126,20 @@ class PluginStatusReconcilerTest {
         assertThat(fixture.reload(old).getStatus()).isEqualTo(TransactionStatus.SUCCESS);
         SERVER.verify(0, getRequestedFor(urlPathMatching("/card/api/payments/.*")));
     }
+
+    @Test
+    void refundPendingDobijaRefundedOdPlugina() {
+        PspTransaction t = fixture.redirected(parking, "ORD-R");
+        t.setStatus(TransactionStatus.SUCCESS);
+        t.setGlobalTransactionId("9d2e5f1a-0c1b-4a7e-8f3d-2b1c0a9e8d7f");
+        t.setAcquirerTimestamp(Instant.parse("2026-12-06T10:01:05.123456Z"));
+        t.setStatus(TransactionStatus.REFUND_PENDING);
+        fixture.save(t);
+        stubStatus(t, "REFUNDED");
+
+        reconciler.run();
+
+        assertThat(fixture.reload(t).getStatus()).isEqualTo(TransactionStatus.REFUNDED);
+        SERVER.verify(1, getRequestedFor(urlEqualTo("/card/api/payments/" + t.getPspTransactionId())));
+    }
 }

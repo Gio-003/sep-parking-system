@@ -62,8 +62,8 @@ public class CheckoutReturnController {
         Client client = t.getClient();
         TransactionStatus status = t.getStatus();
         String base = switch (status) {
-            case SUCCESS, INITIATED, REDIRECTED -> client.getSuccessUrl();
-            case FAILED, EXPIRED -> client.getFailedUrl();
+            case SUCCESS, INITIATED, REDIRECTED, REFUND_PENDING -> client.getSuccessUrl();
+            case FAILED, EXPIRED, REFUNDED -> client.getFailedUrl();
             case ERROR -> client.getErrorUrl();
         };
         if (base == null || base.isBlank()) {

@@ -50,7 +50,7 @@ public class InternalTransactionController {
             throw new BusinessException(HttpStatus.FORBIDDEN, "Plugin sme da javlja samo za svoj način plaćanja");
         }
         if (!request.status().isFinal()) {
-            throw new InvalidFieldException("status", "Dozvoljeni su samo SUCCESS, FAILED, ERROR i EXPIRED");
+            throw new InvalidFieldException("status", "Dozvoljeni su samo SUCCESS, FAILED, ERROR, EXPIRED i REFUNDED");
         }
         if (request.status() == TransactionStatus.SUCCESS
                 && (request.globalTransactionId() == null || request.acquirerTimestamp() == null)) {

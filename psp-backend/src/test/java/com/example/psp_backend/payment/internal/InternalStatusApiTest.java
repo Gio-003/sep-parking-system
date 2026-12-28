@@ -104,6 +104,27 @@ class InternalStatusApiTest {
     }
 
     @Test
+    void refundiranPosleSuccessIliRefundPending() throws Exception {
+        report(tx.getPspTransactionId(), body("CARD", "SUCCESS", PAYMENT_ID, GTX)).andExpect(status().isOk());
+        report(tx.getPspTransactionId(), body("CARD", "REFUNDED", PAYMENT_ID, GTX))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REFUNDED"));
+        assertThat(fixture.reload(tx).getStatus()).isEqualTo(TransactionStatus.REFUNDED);
+
+        PspTransaction pending = fixture.redirected(parking, "ORD-R");
+        report(pending.getPspTransactionId(), body("CARD", "SUCCESS", PAYMENT_ID, GTX)).andExpect(status().isOk());
+        PspTransaction waiting = fixture.reload(pending);
+        waiting.setStatus(TransactionStatus.REFUND_PENDING);
+        fixture.save(waiting);
+        report(pending.getPspTransactionId(), body("CARD", "REFUNDED", PAYMENT_ID, GTX))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("REFUNDED"));
+        report(pending.getPspTransactionId(), body("CARD", "SUCCESS", PAYMENT_ID, GTX))
+                .andExpect(status().isConflict());
+        assertThat(fixture.reload(pending).getStatus()).isEqualTo(TransactionStatus.REFUNDED);
+    }
+
+    @Test
     void odbijenoIstekloIGreskaBezGlobalTransactionId() throws Exception {
         report(tx.getPspTransactionId(), body("CARD", "EXPIRED", PAYMENT_ID, null)).andExpect(status().isOk());
         assertThat(fixture.reload(tx).getStatus()).isEqualTo(TransactionStatus.EXPIRED);

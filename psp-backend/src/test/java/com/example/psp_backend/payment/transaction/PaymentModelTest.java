@@ -115,6 +115,6 @@ class PaymentModelTest {
     void zavrsniStatusi() {
         assertThat(TransactionStatus.values()).filteredOn(TransactionStatus::isFinal)
                 .containsExactlyInAnyOrder(TransactionStatus.SUCCESS, TransactionStatus.FAILED,
-                        TransactionStatus.ERROR, TransactionStatus.EXPIRED);
+                        TransactionStatus.ERROR, TransactionStatus.EXPIRED, TransactionStatus.REFUNDED);
     }
 }

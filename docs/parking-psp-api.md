@@ -12,6 +12,7 @@ Pitanja za studenta 3 su na kraju, u sekciji "Parking potvrđuje".
 4. PSP šalje parkingu **webhook** sa ishodom. **Samo webhook aktivira parking sesiju.**
 5. PSP vraća kupca na `successUrl`, `failedUrl` ili `errorUrl` parkinga. To je samo za prikaz poruke.
 6. Ako webhook kasni, parking može da pita PSP za status (`GET /api/v1/transactions`).
+7. Ako uspešno plaćanje ne može da se primeni, parking traži refundaciju (`POST /api/v1/transactions/{pspTransactionId}/refund`).
 
 ## Opšta pravila
 
@@ -108,9 +109,9 @@ Kad plaćanje završi, PSP vraća kupca (`302`) na URL parkinga:
 | Status | Preusmerenje |
 | --- | --- |
 | `SUCCESS` | `successUrl?merchantOrderId=ORD-2026-000123` |
-| `FAILED`, `EXPIRED` | `failedUrl?merchantOrderId=…` |
+| `FAILED`, `EXPIRED`, `REFUNDED` | `failedUrl?merchantOrderId=…` |
 | `ERROR` | `errorUrl?merchantOrderId=…` |
-| ishod još nije poznat | `successUrl?merchantOrderId=…&status=pending` |
+| ishod još nije poznat, ili `REFUND_PENDING` | `successUrl?merchantOrderId=…&status=pending` |
 
 **Preusmerenje služi samo za prikaz poruke.** Kupac može da izmeni URL ili da zatvori tab pre preusmerenja. Parking na ovim stranicama ne aktivira sesiju i ne menja status porudžbine. Stranica čita status porudžbine iz parking backend-a, a ako on još nije konačan, prikazuje "Plaćanje se obrađuje" i osvežava se dok ne stigne webhook.
 
@@ -140,7 +141,7 @@ X-PSP-Signature: t=1796551265,v1=5f2a…(64 hex znaka)
 }
 ```
 
-- Webhook se šalje samo za završni status: `SUCCESS`, `FAILED`, `ERROR` ili `EXPIRED`. Za jednu transakciju stiže jedan događaj, jer se završni status ne menja.
+- Webhook se šalje za `SUCCESS`, `FAILED`, `ERROR`, `EXPIRED`, `REFUND_PENDING` i `REFUNDED`. Posle `SUCCESS` refundacija šalje još dva događaja: `REFUND_PENDING`, pa `REFUNDED`.
 - `globalTransactionId` i `acquirerTimestamp` postoje samo kad je servis za plaćanje dao ishod. Za `EXPIRED` su `null`, a `paymentMethod` je `null` ako kupac nije izabrao način plaćanja.
 - `eventId` je isti u svakom ponovljenom slanju istog događaja.
 
@@ -188,7 +189,7 @@ public ResponseEntity<Void> webhook(@RequestHeader("X-PSP-Signature") String hea
 
 - Nalazi porudžbinu po `merchantOrderId` i proverava da se `pspTransactionId`, `amount` i `currency` poklapaju. Ako se ne poklapaju, ne menja ništa, loguje to i vraća `200` (ponavljanje ne bi pomoglo).
 - **Idempotentno:** isti `eventId`, ili porudžbina koja je već u tom statusu, ne menja ništa i opet vraća `200`. Isti događaj može stići više puta.
-- Mapiranje statusa: `SUCCESS` → porudžbina `PAID` i aktivacija sesije; `FAILED` → `FAILED`; `EXPIRED` → `EXPIRED`; `ERROR` → `FAILED`, uz poruku da je došlo do greške.
+- Mapiranje statusa: `SUCCESS` → porudžbina `PAID` i aktivacija sesije; `FAILED` → `FAILED`; `EXPIRED` → `EXPIRED`; `ERROR` → `FAILED`, uz poruku da je došlo do greške; `REFUND_PENDING` → porudžbina ostaje u refundaciji; `REFUNDED` → porudžbina `REFUNDED`.
 - Odgovara brzo (PSP čeka najviše 5 s). Svaki `2xx` znači "primljeno".
 
 ### Ponavljanje
@@ -228,18 +229,36 @@ Zaglavlja su ista kao u (1). Navodi se tačno jedan od dva parametra.
 
 Status iz ovog odgovora parking obrađuje isto kao webhook (ista idempotentna logika).
 
+## (5) Refundacija: parking → PSP
+
+`POST /api/v1/transactions/{pspTransactionId}/refund`
+
+Zaglavlja su ista kao u (1). Telo nije potrebno. Dozvoljeno samo za `SUCCESS` transakciju ovog prodavca. Ponovljen zahtev vraća trenutni ishod i ne pravi novu refundaciju.
+
+| Odgovor | Kada |
+| --- | --- |
+| `200` `{status: REFUNDED, ...}` | plugin je potvrdio refundaciju (i za ponovljen zahtev) |
+| `202` `{status: REFUND_PENDING, ...}` | refundacija je započeta, plugin još nije potvrdio; parking čeka webhook `REFUNDED` ili pita status |
+| `409` | transakcija nije `SUCCESS` |
+| `404` | ne postoji, ili pripada drugom prodavcu |
+| `401` | neispravni pristupni podaci |
+
+PSP prvo prelazi `SUCCESS` → `REFUND_PENDING` (audit i webhook), pa zove plugin. Ishod `REFUNDED` stiže webhook-om.
+
 ## Statusi transakcije
 
 | Status | Značenje | Završni |
 | --- | --- | --- |
 | `INITIATED` | transakcija je napravljena, kupac još nije izabrao način plaćanja | ne |
 | `REDIRECTED` | kupac je poslat na stranicu servisa za plaćanje (banka, …) | ne |
-| `SUCCESS` | plaćanje je uspelo | da |
+| `SUCCESS` | plaćanje je uspelo | da, osim refundacije |
 | `FAILED` | plaćanje je odbijeno (npr. nedovoljno sredstava, pogrešni podaci kartice) | da |
 | `ERROR` | tehnička greška kod servisa za plaćanje | da |
 | `EXPIRED` | rok je istekao pre plaćanja | da |
+| `REFUND_PENDING` | refundacija je zatražena, plugin još nije potvrdio | ne |
+| `REFUNDED` | plaćanje je refundirano | da |
 
-Završni status se više ne menja.
+`FAILED`, `ERROR`, `EXPIRED` i `REFUNDED` se više ne menjaju. `SUCCESS` sme samo u refundaciju.
 
 ## Parking potvrđuje
 

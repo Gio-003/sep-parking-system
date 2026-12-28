@@ -138,6 +138,65 @@ public class PluginClient {
         }
     }
 
+    /** ishod refundacije kod plugina */
+    public sealed interface RefundOutcome {
+    }
+
+    public record Refunded(PluginPaymentStatus response) implements RefundOutcome {
+    }
+
+    public record RefundPending(PluginPaymentStatus response) implements RefundOutcome {
+    }
+
+    public record RefundRejected(int status) implements RefundOutcome {
+    }
+
+    public record RefundUnavailable(String reason) implements RefundOutcome {
+    }
+
+    /**
+     * Refundacija SUCCESS plaćanja. 200 REFUNDED, 202 REFUND_PENDING, 409 plugin odbio,
+     * ostalo privremeno.
+     */
+    public RefundOutcome refund(String code, UUID pspTransactionId) {
+        PspPluginProperties.Plugin plugin = plugins.plugins().get(code.toUpperCase(Locale.ROOT));
+        if (plugin == null || !plugin.hasToken()) {
+            return new RefundUnavailable("plugin nije podešen");
+        }
+        try {
+            return rest.post()
+                    .uri(plugin.url() + "/api/payments/{id}/refund", pspTransactionId)
+                    .accept(MediaType.APPLICATION_JSON)
+                    .header(TOKEN_HEADER, plugin.token())
+                    .exchange((req, res) -> {
+                        int status = res.getStatusCode().value();
+                        if (status == 200 || status == 202) {
+                            PluginPaymentStatus body = res.bodyTo(PluginPaymentStatus.class);
+                            if (body == null || !pspTransactionId.equals(body.pspTransactionId())
+                                    || body.status() == null) {
+                                return new RefundUnavailable("neispravan odgovor plugina");
+                            }
+                            if (status == 200 && "REFUNDED".equals(body.status())) {
+                                return new Refunded(body);
+                            }
+                            if (status == 202 && "REFUND_PENDING".equals(body.status())) {
+                                return new RefundPending(body);
+                            }
+                            return new RefundUnavailable("neispravan odgovor plugina");
+                        }
+                        if (status == 409) {
+                            return new RefundRejected(status);
+                        }
+                        log.error("Plugin {} je vratio {} na refundaciju {}", code, status, pspTransactionId);
+                        return new RefundUnavailable("HTTP " + status);
+                    });
+        } catch (RestClientException e) {
+            log.error("Plugin {} nije dostupan za refundaciju {}: {}", code, pspTransactionId,
+                    e.getClass().getSimpleName());
+            return new RefundUnavailable("nedostupan");
+        }
+    }
+
     /**
      * Upit statusa plaćanja kod plugina (kad Core ne dobije (b)). Prazno ako plugin nije
      * podešen, ne zna za plaćanje, ne odgovori ili vrati neispravno telo.

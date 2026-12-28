@@ -28,8 +28,8 @@ public class WebhookOutbox {
 
     @Transactional(propagation = Propagation.MANDATORY)
     public WebhookDelivery enqueue(PspTransaction t, Instant now) {
-        if (!t.getStatus().isFinal()) {
-            throw new IllegalStateException("Webhook se šalje samo za završni status");
+        if (!t.getStatus().sendsWebhook()) {
+            throw new IllegalStateException("Webhook se šalje samo za status koji prodavac treba da vidi");
         }
         UUID eventId = UUID.randomUUID();
         WebhookEvent event = new WebhookEvent(eventId, WebhookEvent.TYPE, t.getPspTransactionId(),

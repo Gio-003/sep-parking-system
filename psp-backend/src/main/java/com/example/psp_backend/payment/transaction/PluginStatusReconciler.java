@@ -35,18 +35,20 @@ public class PluginStatusReconciler {
     private final PspTransactionRepository transactions;
     private final TransactionTransitions transitions;
     private final PluginClient plugins;
+    private final RefundService refunds;
     private final TransactionTemplate tx;
     private final Clock clock;
     private final Duration checkAfter;
     private final Duration recheckEvery;
 
     public PluginStatusReconciler(PspTransactionRepository transactions, TransactionTransitions transitions,
-                                  PluginClient plugins, TransactionTemplate tx, Clock clock,
+                                  PluginClient plugins, RefundService refunds, TransactionTemplate tx, Clock clock,
                                   @Value("${psp.transactions.redirected-check-after:20m}") Duration checkAfter,
                                   @Value("${psp.transactions.redirected-recheck-every:5m}") Duration recheckEvery) {
         this.transactions = transactions;
         this.transitions = transitions;
         this.plugins = plugins;
+        this.refunds = refunds;
         this.tx = tx;
         this.clock = clock;
         this.checkAfter = checkAfter;
@@ -64,6 +66,14 @@ public class PluginStatusReconciler {
                 check(id, now);
             } catch (RuntimeException e) {
                 log.error("Provera statusa kod plugina nije uspela za transakciju id={}", id, e);
+            }
+        }
+        List<Long> refunds = transactions.findRefundPendingToCheck(now.minus(recheckEvery), PageRequest.of(0, BATCH));
+        for (Long id : refunds) {
+            try {
+                checkRefund(id, now);
+            } catch (RuntimeException e) {
+                log.error("Provera refundacije kod plugina nije uspela za transakciju id={}", id, e);
             }
         }
     }
@@ -88,6 +98,15 @@ public class PluginStatusReconciler {
         if (outcome.result() == TransactionTransitions.Result.CONFLICT) {
             log.warn("Upit statusa za {}: {}", t.getPspTransactionId(), outcome.message());
         }
+    }
+
+    private void checkRefund(Long id, Instant now) {
+        tx.executeWithoutResult(s -> transactions.markPluginChecked(id, now));
+        PspTransaction t = transactions.findById(id).orElse(null);
+        if (t == null || t.getStatus() != TransactionStatus.REFUND_PENDING || t.getPaymentMethod() == null) {
+            return;
+        }
+        refunds.reconcile(t);
     }
 
     private static Optional<TransactionStatus> finalStatus(String pluginStatus) {
