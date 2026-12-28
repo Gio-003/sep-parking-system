@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.test.web.servlet.ResultActions;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
+import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.post;
 import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -77,9 +78,11 @@ class RefundApiTest extends ApiTestBase {
     @Test
     void refundiranStatusIzUpitaBankeNeVracaSuccessNiError() throws Exception {
         CardPayment p = succeeded("60.00");
+        WireMockServers.BANK.stubFor(post(urlPathEqualTo(BANK_REFUND_PATH)).willReturn(aResponse().withStatus(500)));
+        refund(p).andExpect(status().isAccepted()).andExpect(jsonPath("$.status").value("REFUND_PENDING"));
+
         stubBankStatus(p, "REFUNDED");
         stubCoreAccepts();
-
         mockMvc.perform(get("/card/api/payments/{id}", p.getPspTransactionId())
                         .header(InternalTokenFilter.HEADER, TOKEN))
                 .andExpect(status().isOk())
@@ -99,7 +102,7 @@ class RefundApiTest extends ApiTestBase {
     }
 
     @Test
-    void successOstajeSuccessKadBankaKasnijeJaviError() throws Exception {
+    void successSeNePitaPonovoNaUpitStatusa() throws Exception {
         CardPayment p = succeeded("40.00");
         stubBankStatus(p, "ERROR");
 
@@ -108,6 +111,7 @@ class RefundApiTest extends ApiTestBase {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.status").value("SUCCESS"));
         assertThat(repository.findStatus(p.getPspTransactionId())).contains(CardPaymentStatus.SUCCESS);
+        WireMockServers.BANK.verify(0, getRequestedFor(urlPathEqualTo(BANK_STATUS_PATH)));
     }
 
     private CardPayment succeeded(String amount) throws Exception {

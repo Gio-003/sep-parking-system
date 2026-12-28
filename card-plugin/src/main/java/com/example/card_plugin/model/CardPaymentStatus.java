@@ -31,8 +31,11 @@ public enum CardPaymentStatus {
         return this != INITIATED && this != PENDING;
     }
 
-    /** Posle SUCCESS ili tokom refundacije banka se i dalje pita, da {@code REFUNDED} ne ostane neupisan. */
+    /**
+     * Tokom započete refundacije banka se i dalje pita. {@code SUCCESS} se ne prati periodično:
+     * banka ne može sama da refundira.
+     */
     public boolean watchesRefund() {
-        return this == SUCCESS || this == REFUND_PENDING;
+        return this == REFUND_PENDING;
     }
 }

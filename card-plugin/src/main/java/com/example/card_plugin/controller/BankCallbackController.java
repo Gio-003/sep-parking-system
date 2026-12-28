@@ -47,7 +47,7 @@ public class BankCallbackController {
         log.info("Callback banke za {}: {} (proverava se upitom banci)", payment.getPspTransactionId(),
                 callback.status());
         try {
-            BankStatusSync.SyncResult result = statusSync.sync(payment);
+            BankStatusSync.SyncResult result = statusSync.syncAfterCallback(payment);
             if (callback.status() != null && result.payment().getStatus().isFinal()
                     && callback.status().toCardStatus() != result.payment().getStatus()) {
                 log.warn("Callback za {} je tvrdio {}, a banka potvrđuje {}", payment.getPspTransactionId(),

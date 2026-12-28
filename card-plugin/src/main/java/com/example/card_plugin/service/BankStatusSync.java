@@ -68,14 +68,36 @@ public class BankStatusSync {
 
     /**
      * Pita banku i, ako banka ima ishod, upisuje ga; samo pozivalac koji ga je upisao javlja Core-u.
-     * FAILED/ERROR/EXPIRED/REFUNDED se ne proveravaju ponovo. SUCCESS i REFUND_PENDING se pitaju
-     * zbog refundacije: bankin {@code REFUNDED} prelazi u REFUNDED, a RESERVED/ERROR ne vraćaju
-     * refundirano ni uspešno plaćanje unazad.
+     * Završni statusi se ne proveravaju ponovo, osim {@code REFUND_PENDING}. Ponovljen callback
+     * sme da pita banku i za {@code SUCCESS}. Bankin {@code REFUNDED} prelazi u REFUNDED i ne
+     * vraća se u SUCCESS ni u ERROR.
      *
      * @throws com.example.card_plugin.service.bank.BankUnavailableException ako banka ne odgovori
      */
     public SyncResult sync(CardPayment payment, Notify notify) {
-        if (payment.getStatus().isFinal() && !payment.getStatus().watchesRefund()) {
+        return sync(payment, notify, false);
+    }
+
+    /**
+     * Kao {@link #sync(CardPayment, Notify)}, ali ponovljen callback posle {@code SUCCESS} i dalje
+     * pita banku. GET statusa, povratak kupca i reconciler to ne rade.
+     */
+    public SyncResult syncAfterCallback(CardPayment payment) {
+        return sync(payment, Notify.ASYNC, true);
+    }
+
+    /**
+     * Posle odbijene refundacije: pita banku i za {@code SUCCESS}, da već urađena refundacija
+     * ne ostane neupisana.
+     */
+    public SyncResult confirmRefund(CardPayment payment) {
+        return sync(payment, Notify.ASYNC, true);
+    }
+
+    private SyncResult sync(CardPayment payment, Notify notify, boolean recheckSuccess) {
+        boolean watchRefund = payment.getStatus().watchesRefund()
+                || (recheckSuccess && payment.getStatus() == CardPaymentStatus.SUCCESS);
+        if (payment.getStatus().isFinal() && !watchRefund) {
             return new SyncResult(payment, Outcome.ALREADY_FINAL);
         }
         Optional<BankTransactionStatus> bankStatus = bankClient.getTransactionStatus(
@@ -89,11 +111,11 @@ public class BankStatusSync {
             return new SyncResult(payment, Outcome.MISMATCH);
         }
         CardPaymentStatus status = s.status().toCardStatus();
-        if (payment.getStatus().watchesRefund()) {
+        if (watchRefund) {
             if (status == CardPaymentStatus.REFUNDED) {
                 return applyRefunded(payment, notify);
             }
-            // RESERVED ostaje SUCCESS; ERROR/DECLINED posle SUCCESS se ne upisuju
+            // RESERVED ostaje SUCCESS/REFUND_PENDING; ERROR/DECLINED se ne upisuju unazad
             return new SyncResult(payment, Outcome.ALREADY_FINAL);
         }
         if (!status.isFinal()) {

@@ -127,7 +127,7 @@ Mapiranje statusa banke na status za Core:
 
 Na 5xx ili timeout plugin ponavlja: 3 pokušaja, pauze 1 s pa 2 s. Posle toga Core sam pita plugin. Radi to za transakcije koje su u `REDIRECTED` duže od 20 min (`psp.transactions.redirected-check-after`), svaku najviše jednom u 5 min:
 
-`GET /card/api/payments/{pspTransactionId}` → `200 {pspTransactionId, status, paymentId, globalTransactionId, acquirerTimestamp}`, ili `404`. `status` je `INITIATED` (banka nije odgovorila na init), `PENDING`, `SUCCESS`, `FAILED`, `ERROR`, `EXPIRED`, `REFUND_PENDING` ili `REFUNDED`. Ako plugin još nema ishod, ili je `SUCCESS`/`REFUND_PENDING`, pre odgovora pita banku; ako banka ne odgovori, vraća trenutni status. Bankin `REFUNDED` se upisuje kao `REFUNDED` i ne sme da se vrati u `SUCCESS` ni u `ERROR`.
+`GET /card/api/payments/{pspTransactionId}` → `200 {pspTransactionId, status, paymentId, globalTransactionId, acquirerTimestamp}`, ili `404`. `status` je `INITIATED` (banka nije odgovorila na init), `PENDING`, `SUCCESS`, `FAILED`, `ERROR`, `EXPIRED`, `REFUND_PENDING` ili `REFUNDED`. Ako plugin još nema ishod, ili je `REFUND_PENDING`, pre odgovora pita banku; ako banka ne odgovori, vraća trenutni status. `SUCCESS` se na upit statusa ne proverava ponovo: banka ne može sama da refundira. Bankin `REFUNDED` se upisuje kao `REFUNDED` i ne sme da se vrati u `SUCCESS` ni u `ERROR`.
 
 ### Refundacija: Core → plugin
 

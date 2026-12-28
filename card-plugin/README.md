@@ -48,7 +48,7 @@ Tajne se čitaju iz `card-plugin/.env`, koji se ne commituje (šablon [.env.exam
 3. **Javljanje Core-u**: `POST {core}/api/internal/transactions/{id}/status`, u pozadini, 3 pokušaja (1 s, 2 s). 2xx, 409 i 404 su definitivni (`core_notify_result`). Na povratku kupca jedan pokušaj ide sinhrono, pre preusmerenja.
 4. **Reconciler** (`card.reconciler.*`, na 30 s): plaćanja bez ishoda posle isteka forme + 2 min, init-i bez odgovora banke posle 17 min (ako ih banka ne zna, idu u `ERROR`), refundacije u `REFUND_PENDING`, i statusi koje Core nije potvrdio posle 1 min. Za više instanci (KO) treba ShedLock.
 
-5. **Refundacija**: `POST /card/api/payments/{id}/refund` samo za `SUCCESS`. Plugin zove `POST /bank/api/refunds` na 9082. Banka potvrdi → `200 REFUNDED` i javljanje Core-u. Banka nedostupna → `202 REFUND_PENDING`; reconciler ponavlja i kasnije javlja `REFUNDED`. Bankin `REFUNDED` se mapira eksplicitno i ne sme da se vrati u `SUCCESS` ni u `ERROR`.
+5. **Refundacija**: `POST /card/api/payments/{id}/refund` samo za `SUCCESS`. Plugin zove `POST /bank/api/refunds` na 9082. Banka potvrdi → `200 REFUNDED` i javljanje Core-u. Banka nedostupna → `202 REFUND_PENDING`; reconciler ponavlja i kasnije javlja `REFUNDED`. `SUCCESS` se ne pita periodično (banka ne može sama da refundira); `REFUND_PENDING` se i dalje proverava. Bankin `REFUNDED` se mapira eksplicitno i ne sme da se vrati u `SUCCESS` ni u `ERROR`.
 
 Statusi: `INITIATED`, `PENDING`, `SUCCESS` (banka `RESERVED`), `FAILED` (`DECLINED`), `ERROR`, `EXPIRED`, `REFUND_PENDING`, `REFUNDED` (banka `REFUNDED`).
 

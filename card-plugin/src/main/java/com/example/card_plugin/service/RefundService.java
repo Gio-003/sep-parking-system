@@ -81,7 +81,7 @@ public class RefundService {
 
     private RefundResult afterBankRejected(CardPayment payment, BankRejectedException e) {
         try {
-            BankStatusSync.SyncResult sync = statusSync.sync(
+            BankStatusSync.SyncResult sync = statusSync.confirmRefund(
                     repository.findById(payment.getId()).orElseThrow());
             if (sync.payment().getStatus() == CardPaymentStatus.REFUNDED) {
                 return new RefundResult(PaymentStatusResponse.from(sync.payment()), HttpStatus.OK);

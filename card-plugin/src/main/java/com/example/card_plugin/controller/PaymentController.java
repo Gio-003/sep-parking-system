@@ -58,7 +58,7 @@ public class PaymentController {
     public PaymentStatusResponse status(@PathVariable UUID pspTransactionId) {
         CardPayment payment = repository.findByPspTransactionId(pspTransactionId)
                 .orElseThrow(() -> new CardPluginException(HttpStatus.NOT_FOUND, "Plaćanje nije pronađeno"));
-        if (!payment.getStatus().isFinal() || payment.getStatus().watchesRefund()) {
+        if (!payment.getStatus().isFinal()) {
             try {
                 payment = statusSync.sync(payment).payment();
             } catch (BankUnavailableException e) {
