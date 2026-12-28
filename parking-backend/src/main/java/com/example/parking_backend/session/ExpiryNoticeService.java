@@ -9,7 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 /**
- * Zakazuje i pomera obaveštenja o isteku. Slanje je f2. Jedinstveni ključ
+ * Zakazuje i pomera obaveštenja o isteku. Slanje radi {@link ExpiryNoticeDispatcher}. Jedinstveni ključ
  * {@code (sessionId, endAt)} garantuje najviše jedan red po sesiji i tom isteku.
  */
 @Slf4j

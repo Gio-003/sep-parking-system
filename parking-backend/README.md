@@ -9,9 +9,10 @@ Ugovor sa PSP-om: [docs/parking-psp-api.md](../docs/parking-psp-api.md). Ručni 
 Potrebna je PostgreSQL baza `parking_db` na `localhost:5432`. Šemu pravi Hibernate (`ddl-auto=update`), a zone se upisuju pri startu (`ZoneSeeder`).
 
 ```bash
-./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # dev: lokalna lozinka baze (root) i JWT tajna
-./mvnw spring-boot:run                                  # sve iz .env / env varijabli
-./mvnw test                                             # H2 + WireMock; Testcontainers Postgres (bez Dockera se preskače)
+./mvnw spring-boot:run -Dspring-boot.run.profiles=dev   # dev: lokalna lozinka baze (root), JWT tajna, Mailpit
+./mvnw spring-boot:run                                  # sve iz .env / env varijabli; mejl na Mailpit (localhost:1025)
+./mvnw spring-boot:run -Dspring-boot.run.profiles=demo  # Gmail; SPRING_MAIL_USERNAME i SPRING_MAIL_PASSWORD iz .env
+./mvnw test                                             # H2 + WireMock + GreenMail; Testcontainers Postgres (bez Dockera se preskače)
 ```
 
 Tajne se čitaju iz `parking-backend/.env` (šablon [.env.example](.env.example)). Ne commituje se, a aplikaciju treba pokretati iz `parking-backend/`. Prave env varijable imaju prednost.
@@ -23,7 +24,8 @@ Tajne se čitaju iz `parking-backend/.env` (šablon [.env.example](.env.example)
 | `PARKING_PSP_MERCHANT_ID`, `PARKING_PSP_API_KEY` | iz PSP-a, pri registraciji parkinga kao klijenta. Bez njih plaćanje vraća `503`. |
 | `PARKING_PSP_WEBHOOK_SECRET` | tajna za webhook (PSP dashboard, `POST /api/client/webhook/secret`). Bez nje se svaki webhook odbija sa `401`. |
 | `PARKING_PSP_URL` | adresa PSP-a, podrazumevano `https://localhost:8443` |
-| `PARKING_FRONTEND_URL` | origin frontend-a za CORS, podrazumevano `https://localhost:4203` |
+| `PARKING_FRONTEND_URL` | origin frontend-a za CORS i link u mejlu, podrazumevano `https://localhost:4203` |
+| `SPRING_MAIL_USERNAME`, `SPRING_MAIL_PASSWORD` | samo profil `demo` (Gmail). Dev i test koriste Mailpit i ove vrednosti ne čitaju. Nikad u `application.properties`. |
 
 U PSP-u se za klijenta upisuju `successUrl` `https://localhost:4203/placanje/uspeh`, `failedUrl` `…/placanje/neuspeh`, `errorUrl` `…/placanje/greska` i webhook `https://localhost:8085/api/payments/webhook` (PSP u profilu `dev`, jer je adresa `localhost`).
 
@@ -97,9 +99,10 @@ Seed (`ZoneSeeder`, proverava ga `ZoneRulesValidator`):
 7. **Provera aktivne sesije** (`SessionService.checkPayment`, spec tačka 6b): parking pita PSP po `GLOBAL_TRANSACTION_ID`-u (`GET /api/v1/transactions?globalTransactionId=`). Odgovor je potvrda samo ako je `SUCCESS` sa istom transakcijom, porudžbinom, iznosom i valutom. Provera ništa ne menja.
 8. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`. Ako produženje još čeka plaćanje, sesija ide u `GRACE`.
 9. **Kasna potvrda** (`parking.extensions.late-confirm-after`, podrazumevano `20m`): SUCCESS produženja posle isteka, a u ovom roku od pokretanja, i dalje se primenjuje od starog `endAt`. Posle roka PENDING se pita kod PSP-a i zatvara; kasni SUCCESS ide u refundaciju. Za demo: `parking.extensions.late-confirm-after=2m`.
-10. **Obaveštenje o isteku** (`session_expiry_notice`): aktivacija sesije zakazuje jedan `PENDING` red za taj `endAt`, sa `scheduledAt` = kraj minus `notifyBeforeMinutes` (podrazumevano 5). Produženje otkazuje stari `PENDING` i zakazuje red za novi kraj; `SENT` ostaje. `GRACE` i `EXPIRED` otkazuju `PENDING`. Jedinstvenost je `(session_id, end_at)`. Slanje mejla još nije u ovom koraku.
+10. **Obaveštenje o isteku** (`session_expiry_notice`): aktivacija sesije zakazuje jedan `PENDING` red za taj `endAt`, sa `scheduledAt` = kraj minus `notifyBeforeMinutes` (podrazumevano 5). Produženje otkazuje stari `PENDING` i zakazuje red za novi kraj; `SENT` ostaje. `GRACE` i `EXPIRED` otkazuju `PENDING`. Jedinstvenost je `(session_id, end_at)`.
+    Slanje (`ExpiryNoticeDispatcher`, na 15 s): `SELECT … FOR UPDATE SKIP LOCKED` i zakup (`locked_until` / `locked_by`). Pre slanja sesija mora biti `ACTIVE`, `endAt` isti kao na redu i `now < endAt`; inače `CANCELLED` bez mejla. Posle SMTP-a `SENT` samo ako red i dalje drži ova instanca. SMTP nedostupan: red ostaje `PENDING` i ponavlja se; posle `endAt` se ne šalje. Mejl sadrži vozilo, zonu, vreme isteka i link na `/sesije/{id}` bez tokena; link za produženje samo kad `canExtend`.
 
-Svaka promena statusa porudžbine upisuje `OrderEvent`, a svaka promena sesije `SessionStatusHistory` (ko, kada, iz kog u koji status i zašto). Pozadinski poslovi su za jednu instancu (KT1). Za više instanci (KO) treba ShedLock.
+Svaka promena statusa porudžbine upisuje `OrderEvent`, a svaka promena sesije `SessionStatusHistory` (ko, kada, iz kog u koji status i zašto). Slanje obaveštenja koristi `SKIP LOCKED` i zakup, pa dve instance ne šalju isti red. Ostali pozadinski poslovi su za jednu instancu; za više instanci (KO) treba ShedLock.
 
 **Bezbednost:**
 - Lozinke se čuvaju kao BCrypt heš. Posle 5 neuspelih prijava u minuti po IP-u ili email-u sledi `429`.
@@ -121,6 +124,8 @@ Pokriveno je ono što utiče na novac i sesiju; trivijalna validacija i Spring/J
 | `OrderStatusSyncTest` | upit statusa posle 1 min, reconciler, napuštena porudžbina, granica od 24 h, REFUND_PENDING/REFUNDED |
 | `SessionApiTest` | preostalo vreme, istek i istorija, detalji sesije sa identifikatorima transakcije, provera uplate po `globalTransactionId` |
 | `ExpiryNoticeApiTest` | zakazivanje obaveštenja pri aktivaciji, pomeranje posle produženja, otkazivanje u GRACE/EXPIRED, jedinstvenost `(session, endAt)` |
+| `ExpiryNoticeMailTest` (GreenMail) | slanje u pravom trenutku i sadržaj, nema duplog slanja, dve instance, SMTP dole pa gore, posle kraja se ne šalje |
+| `ExpiryNoticeSendRaceTest` | produženje tokom slanja ne prepisuje otkazani red u `SENT` |
 | `ConcurrentPaymentPostgresTest` (Testcontainers) | istovremeni dupli klik: jedna porudžbina; isti webhook istovremeno i istovremene uplate za isto vozilo: jedna sesija |
 
 Testcontainers traže Docker i bez njega se preskaču.

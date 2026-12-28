@@ -2,6 +2,7 @@ package com.example.parking_backend.config;
 
 import com.example.parking_backend.order.OrderStatusSync;
 import com.example.parking_backend.payment.RefundService;
+import com.example.parking_backend.session.ExpiryNoticeDispatcher;
 import com.example.parking_backend.session.ExtensionPendingTimeout;
 import com.example.parking_backend.session.SessionExpiryService;
 import lombok.extern.slf4j.Slf4j;
@@ -23,13 +24,16 @@ public class SchedulingConfig {
     private final OrderStatusSync statusSync;
     private final ExtensionPendingTimeout extensionTimeout;
     private final RefundService refunds;
+    private final ExpiryNoticeDispatcher notices;
 
     public SchedulingConfig(SessionExpiryService expiry, OrderStatusSync statusSync,
-                            ExtensionPendingTimeout extensionTimeout, RefundService refunds) {
+                            ExtensionPendingTimeout extensionTimeout, RefundService refunds,
+                            ExpiryNoticeDispatcher notices) {
         this.expiry = expiry;
         this.statusSync = statusSync;
         this.extensionTimeout = extensionTimeout;
         this.refunds = refunds;
+        this.notices = notices;
     }
 
     @Scheduled(fixedDelayString = "${parking.sessions.expiry-job-interval-ms:30000}", initialDelay = 10_000)
@@ -65,6 +69,15 @@ public class SchedulingConfig {
             refunds.retryPending();
         } catch (RuntimeException e) {
             log.error("Ponavljanje refundacija nije uspelo", e);
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${parking.notices.interval-ms:15000}", initialDelay = 15_000)
+    public void sendExpiryNotices() {
+        try {
+            notices.sendDue();
+        } catch (RuntimeException e) {
+            log.error("Slanje obaveštenja o isteku nije uspelo", e);
         }
     }
 }

@@ -22,6 +22,7 @@ Isti test može i sa bankom, plugin-om i obe forme u Docker-u, a `psp-backend` i
 - Java 17, Node 18 ili noviji (skripte koriste ugrađeni `fetch`), OpenSSL 3.2 ili noviji (Git za Windows ga ima).
 - PostgreSQL na `localhost:5432` sa bazama: `sep_db` (psp-backend), `bank_db`, `card_plugin_db` i `parking_db`. Šeme prave sami servisi.
 - `npm install` u `bank-payment-form/`, `psp-checkout/` i `parking-frontend/` (jednom).
+- Za obaveštenje o isteku parking sesije: Mailpit **ili** Gmail (vidi [odeljak 4a](#4a-mejl-o-isteku-parking-sesije-mailpit-ili-gmail)).
 
 ## 2. Sertifikati i CA (jednom)
 
@@ -48,7 +49,7 @@ Nijedan se ne commituje. Šabloni su `.env.example` u svakom modulu.
 | `acquirer-bank/.env` | `BANK_DB_PASSWORD`, `BANK_PAN_HMAC_KEY`, `BANK_CVK` (ili ih daje `dev` profil) i **četiri `BANK_TLS_*` reda** iz `certs/passwords.env` |
 | `card-plugin/.env` | četiri `CARD_TLS_*` reda iz `certs/passwords.env`. `CARD_DB_PASSWORD` i `PSP_INTERNAL_TOKEN` su opcioni u `dev` profilu (lozinka `root`, token `dev-only-internal-token-0123456789abcdef`) |
 | `psp-backend/.env` | `PSP_CARD_PLUGIN_TOKEN` = **ista vrednost** kao `PSP_INTERNAL_TOKEN` plugina (u `dev` profilu plugina bez `.env`: `dev-only-internal-token-0123456789abcdef`), i `PSP_WEBHOOK_KEY` = izlaz `openssl rand -base64 32`; četiri `PSP_TLS_*` iz `certs/passwords.env` |
-| `parking-backend/.env` | `PARKING_DB_PASSWORD`, `PARKING_JWT_SECRET`, `PARKING_PSP_*` (iste vrednosti kao u `scripts/e2e/.env`) i četiri `PARKING_TLS_*` iz `certs/passwords.env` |
+| `parking-backend/.env` | `PARKING_DB_PASSWORD`, `PARKING_JWT_SECRET`, `PARKING_PSP_*` (iste vrednosti kao u `scripts/e2e/.env`) i četiri `PARKING_TLS_*` iz `certs/passwords.env`. Za profil `demo` još `SPRING_MAIL_USERNAME` i `SPRING_MAIL_PASSWORD` (Gmail); za Mailpit nisu potrebni. |
 | `scripts/e2e/.env` | `PARKING_MERCHANT_ID`, `PARKING_API_KEY`, `PARKING_WEBHOOK_SECRET`. Popunjava se u koraku 5 |
 
 Bez `PSP_CARD_PLUGIN_TOKEN` checkout ne nudi karticu. Bez `PSP_WEBHOOK_KEY` tajna za webhook ne može da se napravi (`503`).
@@ -62,7 +63,30 @@ Svaki servis u svom terminalu, i to iz direktorijuma modula (`.env` se traži u 
 3. `cd psp-backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=dev`. **Profil `dev` je obavezan**: samo on dozvoljava webhook na `localhost` (inače SSRF zaštita odbija URL već pri čuvanju).
 4. `cd bank-payment-form && npm start`
 5. `cd psp-checkout && npm start`
-6. Posle koraka 5 (kad postoje merchantId/API ključ/tajna): `cd parking-backend && ./mvnw spring-boot:run`, pa `cd parking-frontend && npm start`. Detalji u [kt1-parking-pokretanje-i-test.md](../../docs/kt1-parking-pokretanje-i-test.md).
+6. Posle koraka 5 (kad postoje merchantId/API ključ/tajna): `cd parking-backend && ./mvnw spring-boot:run`, pa `cd parking-frontend && npm start`. Detalji u [kt1-parking-pokretanje-i-test.md](../../docs/kt1-parking-pokretanje-i-test.md). Za mejl o isteku prvo podigni Mailpit ili Gmail (odeljak 4a).
+
+## 4a. Mejl o isteku parking sesije: Mailpit ili Gmail
+
+Parking šalje obaveštenje `notifyBeforeMinutes` pre kraja sesije (podrazumevano 5). Link u mejlu vodi na `https://localhost:4203/sesije/{id}` bez tokena; korisnik se prijavljuje normalno. Produženje je u mejlu samo kad zona dozvoljava još jedno.
+
+**Mailpit (podrazumevano, i profil `dev`)** — lokalni SMTP, bez Gmail naloga:
+
+```bash
+docker run -d --name mailpit -p 1025:1025 -p 8025:8025 axllent/mailpit
+```
+
+Inbox: <http://localhost:8025>. `parking-backend` bez profila ili sa `dev` šalje na `localhost:1025`. Ako Mailpit nije dignut, red ostaje `PENDING` i šalje se kad SMTP proradi, dok sesija nije istekla.
+
+**Gmail (profil `demo`)** — kao psp-backend, ali kredencijali samo iz `parking-backend/.env`, ne iz `application.properties`:
+
+```
+SPRING_MAIL_USERNAME=...
+SPRING_MAIL_PASSWORD=...
+```
+
+Pokretanje: `cd parking-backend && ./mvnw spring-boot:run -Dspring-boot.run.profiles=demo`. Mejl stiže na adresu naloga kojim si se registrovao na parkingu.
+
+Za ručni test parkiraj (npr. G1, 1 h) i sačekaj poslednjih 5 min: job šalje na 15 s čim `scheduledAt` prođe.
 
 Servis se gasi sa `Ctrl+C` u njegovom terminalu. Na Windows-u gašenje samo roditeljskog procesa (npr. terminala bez `Ctrl+C`) zna da ostavi `java.exe` da radi; proveri sa `netstat -ano | findstr :8083`.
 
