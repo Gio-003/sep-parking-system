@@ -21,6 +21,16 @@ public interface ParkingSessionRepository extends JpaRepository<ParkingSession, 
     List<ParkingSession> findByUserIdAndStatusOrderByEndAtAsc(Long userId, SessionStatus status);
 
     @EntityGraph(attributePaths = {"vehicle", "zone"})
+    @Query("""
+            SELECT s FROM ParkingSession s
+             WHERE s.user.id = :userId
+               AND s.status IN (com.example.parking_backend.session.SessionStatus.ACTIVE,
+                                com.example.parking_backend.session.SessionStatus.GRACE)
+             ORDER BY s.endAt
+            """)
+    List<ParkingSession> findVisibleActive(@Param("userId") Long userId);
+
+    @EntityGraph(attributePaths = {"vehicle", "zone"})
     List<ParkingSession> findByUserIdOrderByStartAtDesc(Long userId, Pageable page);
 
     @EntityGraph(attributePaths = {"vehicle", "zone", "initialOrder"})
@@ -52,12 +62,16 @@ public interface ParkingSessionRepository extends JpaRepository<ParkingSession, 
     int applyExtension(@Param("id") Long id, @Param("baseEndAt") Instant baseEndAt,
                        @Param("newEndAt") Instant newEndAt, @Param("amount") BigDecimal amount);
 
-    /** Aktivna sesija vozila čiji kraj još nije prošao (job za istek može da kasni do 30 s). */
+    /**
+     * Sesija koja drži vozilo: ACTIVE čiji kraj još nije prošao, ili GRACE dok produženje čeka
+     * ishod (job za istek može da kasni do 30 s).
+     */
     @Query("""
             SELECT s FROM ParkingSession s
              WHERE s.vehicle.id = :vehicleId
-               AND s.status = com.example.parking_backend.session.SessionStatus.ACTIVE
-               AND s.endAt > :now
+               AND (s.status = com.example.parking_backend.session.SessionStatus.GRACE
+                    OR (s.status = com.example.parking_backend.session.SessionStatus.ACTIVE
+                        AND s.endAt > :now))
             """)
     List<ParkingSession> findRunningForVehicle(@Param("vehicleId") Long vehicleId, @Param("now") Instant now);
 
@@ -86,4 +100,44 @@ public interface ParkingSessionRepository extends JpaRepository<ParkingSession, 
                AND s.endAt <= :now
             """)
     int expire(@Param("id") Long id, @Param("now") Instant now);
+
+    /**
+     * ACTIVE → GRACE kad je kraj prošao, a produženje još čeka plaćanje.
+     *
+     * @return 1 ako je ovaj poziv uveo GRACE, inače 0
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE ParkingSession s
+               SET s.status = com.example.parking_backend.session.SessionStatus.GRACE,
+                   s.version = s.version + 1
+             WHERE s.id = :id
+               AND s.status = com.example.parking_backend.session.SessionStatus.ACTIVE
+               AND s.endAt <= :now
+            """)
+    int enterGrace(@Param("id") Long id, @Param("now") Instant now);
+
+    @Query("""
+            SELECT s.id FROM ParkingSession s
+             WHERE s.status = com.example.parking_backend.session.SessionStatus.GRACE
+             ORDER BY s.endAt
+            """)
+    List<Long> findGrace(Pageable page);
+
+    /**
+     * GRACE → EXPIRED kad produženje više nije PENDING (neuspeh, rok ili refundacija).
+     *
+     * @return 1 ako je ovaj poziv zatvorio GRACE, inače 0
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = false)
+    @Query("""
+            UPDATE ParkingSession s
+               SET s.status = com.example.parking_backend.session.SessionStatus.EXPIRED,
+                   s.version = s.version + 1
+             WHERE s.id = :id
+               AND s.status = com.example.parking_backend.session.SessionStatus.GRACE
+            """)
+    int expireGrace(@Param("id") Long id);
 }

@@ -33,11 +33,13 @@ public record SessionView(
         long remainingSeconds) {
 
     public static SessionView from(ParkingSession s, Instant now) {
+        boolean grace = s.getStatus() == SessionStatus.GRACE;
         boolean running = s.getStatus() == SessionStatus.ACTIVE && s.getEndAt().isAfter(now);
         long remaining = running ? Duration.between(now, s.getEndAt()).toSeconds() : 0;
         boolean canExtend = running && s.getZone().isExtensionAllowed()
                 && s.getExtensionCount() < s.getZone().getMaxExtensions();
-        return new SessionView(s.getId(), running ? SessionStatus.ACTIVE : SessionStatus.EXPIRED,
+        SessionStatus shown = grace ? SessionStatus.GRACE : running ? SessionStatus.ACTIVE : SessionStatus.EXPIRED;
+        return new SessionView(s.getId(), shown,
                 s.getZone().getId(), s.getZone().getCode(), s.getZone().getName(),
                 s.getVehicle().getId(), Registrations.display(s.getVehicle().getRegistration()),
                 s.getStartAt(), s.getEndAt(), s.getExtensionCount(), canExtend,

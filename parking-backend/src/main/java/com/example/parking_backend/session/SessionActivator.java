@@ -50,8 +50,8 @@ public class SessionActivator {
     @Transactional(propagation = Propagation.MANDATORY)
     public Result activate(ParkingOrder order, Instant now) {
         if (order.getType() == OrderType.EXTENSION) {
-            // produženje sesije je deo KO (student 2): ovde se ne prodaje, pa ne može ni da stigne
-            return new Rejected("Produženje sesije još nije podržano");
+            // produženje se primenjuje u ExtensionApplyService; ovde ne sme da nastane nova sesija
+            return new Rejected("Produženje se ne aktivira kao nova sesija");
         }
         Vehicle vehicle = vehicles.findForUpdate(order.getVehicle().getId()).orElseThrow();
         List<ParkingSession> running = sessions.findRunningForVehicle(vehicle.getId(), now);

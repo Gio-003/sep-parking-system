@@ -5,6 +5,7 @@ import com.example.parking_backend.order.EventSource;
 import com.example.parking_backend.order.OrderStatus;
 import com.example.parking_backend.order.OrderTransitions;
 import com.example.parking_backend.order.ParkingOrder;
+import com.example.parking_backend.order.ParkingOrderRepository;
 import com.example.parking_backend.zone.ParkingZone;
 import com.example.parking_backend.zone.ParkingZoneRepository;
 import jakarta.persistence.EntityManager;
@@ -32,6 +33,7 @@ public class ExtensionApplyService {
 
     private final SessionExtensionRepository extensions;
     private final ParkingSessionRepository sessions;
+    private final ParkingOrderRepository orders;
     private final ParkingZoneRepository zones;
     private final SessionStatusHistoryRepository history;
     private final OrderTransitions transitions;
@@ -40,11 +42,12 @@ public class ExtensionApplyService {
     private final EntityManager entityManager;
 
     public ExtensionApplyService(SessionExtensionRepository extensions, ParkingSessionRepository sessions,
-                                 ParkingZoneRepository zones, SessionStatusHistoryRepository history,
-                                 OrderTransitions transitions, ExtensionProperties properties, Clock clock,
-                                 EntityManager entityManager) {
+                                 ParkingOrderRepository orders, ParkingZoneRepository zones,
+                                 SessionStatusHistoryRepository history, OrderTransitions transitions,
+                                 ExtensionProperties properties, Clock clock, EntityManager entityManager) {
         this.extensions = extensions;
         this.sessions = sessions;
+        this.orders = orders;
         this.zones = zones;
         this.history = history;
         this.transitions = transitions;
@@ -76,6 +79,7 @@ public class ExtensionApplyService {
         String reject = cannotApply(extension, now);
         if (reject != null) {
             decide(extension, ExtensionStatus.REFUND_PENDING, now);
+            leaveGrace(extension, now, reject);
             refund(order, source, now, reject);
             return;
         }
@@ -84,10 +88,15 @@ public class ExtensionApplyService {
         if (sessions.applyExtension(session.getId(), extension.getBaseEndAt(), extension.getNewEndAt(),
                 extension.getAmount()) != 1) {
             decide(extension, ExtensionStatus.REFUND_PENDING, now);
+            leaveGrace(extension, now, "Kraj sesije se u međuvremenu promenio");
             refund(order, source, now, "Kraj sesije se u međuvremenu promenio");
             return;
         }
         decide(extension, ExtensionStatus.APPLIED, now);
+        if (extension.getStatus() != ExtensionStatus.APPLIED) {
+            throw new IllegalStateException("Produženje " + extension.getMerchantOrderId()
+                    + " nije više PENDING posle pomerenog kraja sesije");
+        }
         entityManager.refresh(session);
         ParkingSession updated = session;
         history.save(SessionStatusHistory.builder()
@@ -112,6 +121,7 @@ public class ExtensionApplyService {
         SessionExtension extension = extensions.findForUpdate(order.getMerchantOrderId()).orElse(null);
         if (extension != null && extension.getStatus() == ExtensionStatus.PENDING) {
             decide(extension, ExtensionStatus.FAILED, now);
+            leaveGrace(extension, now, "Produženje nije uspelo");
         }
         if (!order.getStatus().isFinal()) {
             order.setStatusReason(reason);
@@ -124,10 +134,13 @@ public class ExtensionApplyService {
      */
     @Transactional
     public void failIfPending(String merchantOrderId, String reason, EventSource source, String detail) {
+        // isti redosled kao webhook: prvo porudžbina, pa produženje
+        orders.findForUpdate(merchantOrderId);
         SessionExtension extension = extensions.findForUpdate(merchantOrderId).orElse(null);
         Instant now = clock.instant();
         if (extension != null && extension.getStatus() == ExtensionStatus.PENDING) {
             decide(extension, ExtensionStatus.FAILED, now);
+            leaveGrace(extension, now, "Produženje nije uspelo");
         }
         transitions.failIfOpen(merchantOrderId, reason, source, detail);
     }
@@ -157,10 +170,38 @@ public class ExtensionApplyService {
         transitions.change(order, OrderStatus.REFUND_PENDING, source, reason, now);
     }
 
+    /**
+     * Produženje je već zaključano ({@code findForUpdate}). Status se menja na entitetu, da bulk
+     * UPDATE ne ostavi persistence context sa starim PENDING koji bi flush vratio u bazu.
+     */
     private void decide(SessionExtension extension, ExtensionStatus to, Instant now) {
-        if (extensions.decide(extension.getId(), to, now) == 1) {
-            extension.setStatus(to);
-            extension.setDecidedAt(now);
+        if (extension.getStatus() != ExtensionStatus.PENDING) {
+            return;
         }
+        extension.setStatus(to);
+        extension.setDecidedAt(now);
+    }
+
+    /** GRACE → EXPIRED kad produženje više ne čeka uspeh; {@code endAt} ostaje {@code baseEndAt}. */
+    private void leaveGrace(SessionExtension extension, Instant now, String reason) {
+        Long sessionId = extension.getSession().getId();
+        ParkingSession session = sessions.findById(sessionId).orElseThrow();
+        if (session.getStatus() != SessionStatus.GRACE) {
+            return;
+        }
+        if (sessions.expireGrace(sessionId) != 1) {
+            return;
+        }
+        entityManager.refresh(session);
+        ParkingSession closed = session;
+        history.save(SessionStatusHistory.builder()
+                .session(closed)
+                .extension(extension)
+                .fromStatus(SessionStatus.GRACE)
+                .toStatus(SessionStatus.EXPIRED)
+                .endAt(closed.getEndAt())
+                .reason(reason)
+                .occurredAt(now)
+                .build());
     }
 }

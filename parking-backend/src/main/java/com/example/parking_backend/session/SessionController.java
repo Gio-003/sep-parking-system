@@ -43,8 +43,8 @@ public class SessionController {
     @Transactional(readOnly = true)
     public List<SessionView> active(@AuthenticationPrincipal AuthUser user) {
         Instant now = clock.instant();
-        return sessions.findByUserIdAndStatusOrderByEndAtAsc(user.id(), SessionStatus.ACTIVE).stream()
-                .filter(s -> s.getEndAt().isAfter(now))
+        return sessions.findVisibleActive(user.id()).stream()
+                .filter(s -> s.getStatus() == SessionStatus.GRACE || s.getEndAt().isAfter(now))
                 .map(s -> SessionView.from(s, now))
                 .toList();
     }

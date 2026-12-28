@@ -25,6 +25,7 @@ import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
 import java.math.BigDecimal;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
@@ -113,6 +114,33 @@ class ExtensionStartPostgresTest {
         assertThat(extensionRows.findBySessionIdAndStatus(session.getId(), ExtensionStatus.PENDING)).isPresent();
         assertThat(extensionRows.findBySessionIdOrderByCreatedAtAsc(session.getId())).hasSize(1);
         WireMockServers.PSP.verify(1, postRequestedFor(urlPathEqualTo(PSP_TX_PATH)));
+    }
+
+    @Test
+    void dvaParalelnaSuccessWebhookaPovecavajuEndAtJednom() throws Exception {
+        ParkingSession session = activeZ2Session();
+        Instant baseEndAt = session.getEndAt();
+        ExtensionView started = extensions.start(session.getUser().getId(), session.getId(),
+                new CreateExtensionRequest(30, new BigDecimal("45.00")));
+        var order = orderRows.findByMerchantOrderId(started.merchantOrderId()).orElseThrow();
+        PaymentOutcome success = new PaymentOutcome(order.getMerchantOrderId(), order.getPspTransactionId(),
+                "SUCCESS", order.getAmount(), order.getCurrency(), "CARD", UUID.randomUUID().toString(),
+                Instant.parse("2026-12-02T10:01:05Z"));
+        List<Callable<Void>> tasks = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            tasks.add(() -> {
+                outcomes.apply(success, EventSource.PSP_WEBHOOK);
+                return null;
+            });
+        }
+
+        race(tasks);
+
+        ParkingSession updated = sessions.findById(session.getId()).orElseThrow();
+        assertThat(updated.getEndAt()).isEqualTo(baseEndAt.plus(Duration.ofMinutes(30)));
+        assertThat(updated.getExtensionCount()).isEqualTo(1);
+        assertThat(extensionRows.findByMerchantOrderId(started.merchantOrderId()).orElseThrow().getStatus())
+                .isEqualTo(ExtensionStatus.APPLIED);
     }
 
     private ParkingSession activeZ2Session() {
