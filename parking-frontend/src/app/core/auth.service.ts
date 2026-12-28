@@ -46,6 +46,21 @@ export class AuthService {
     return this.api.register(email.trim(), fullName.trim(), password).pipe(tap((r) => this.store(r)));
   }
 
+  /** Posle izmene profila, da meni i localStorage drže novi notifyBeforeMinutes. */
+  replaceUser(user: User): void {
+    const s = this.state();
+    if (!s) {
+      return;
+    }
+    const value: StoredAuth = { ...s, user };
+    this.state.set(value);
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(value));
+    } catch {
+      // bez storage-a važi samo memorija
+    }
+  }
+
   logout(): void {
     this.state.set(null);
     try {

@@ -5,7 +5,7 @@ Angular 20 aplikacija parking sistema (port **4203**). API je [parking-backend](
 ```bash
 npm ci
 npx ng serve                                              # https://localhost:4203
-npx ng test --watch=false --browsers=ChromeHeadless       # 17 testova
+npx ng test --watch=false --browsers=ChromeHeadless       # 29 testova
 ```
 
 Adresa API-ja je u `public/config.json` (`{"parkingApiUrl": "https://localhost:8085"}`). U Docker-u je piše `docker/05-config-json.sh` iz `API_URL`.
@@ -17,6 +17,7 @@ Adresa API-ja je u `public/config.json` (`{"parkingApiUrl": "https://localhost:8
 | `/prijava`, `/registracija` | ne | nalog |
 | `/zone` | ne | zone sa cenovnikom, vremenom naplate, trajanjem i pravilima produženja |
 | `/vozila` | da | vozila (registarske oznake) |
+| `/profil` | da | `notifyBeforeMinutes` (1–60): koliko minuta pre kraja stiže mejl |
 | `/parkiranje?zona=<id>` | da | zona, vozilo, trajanje sa cenom sa servera, pa "Plati" → PSP |
 | `/sesije` | da | aktivne sesije sa odbrojavanjem |
 | `/sesije/:id` | da | detalji parkiranja: uplata (način plaćanja, PSP transakcija, `globalTransactionId`), trag promena, "Proveri plaćanje kod PSP-a" |

@@ -10,6 +10,7 @@ import {
   Session,
   SessionDetail,
   TokenResponse,
+  User,
   Vehicle,
   Zone,
   ZoneQuote,
@@ -37,6 +38,14 @@ export class ParkingApiService {
 
   login(email: string, password: string): Observable<TokenResponse> {
     return this.post<TokenResponse>('/api/auth/login', { email, password });
+  }
+
+  profile(): Observable<User> {
+    return this.get<User>('/api/profile');
+  }
+
+  updateProfile(notifyBeforeMinutes: number): Observable<User> {
+    return this.request<User>('PUT', '/api/profile', { notifyBeforeMinutes });
   }
 
   // --- zone ---

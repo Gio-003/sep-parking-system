@@ -36,6 +36,7 @@ Swagger: <https://localhost:8085/swagger-ui.html>. Token iz `/api/auth/login` se
 | Putanja | Pristup | Opis |
 | --- | --- | --- |
 | `POST /api/auth/register`, `POST /api/auth/login` | javno | nalog i prijava; vraćaju JWT (60 min) |
+| `GET /api/profile`, `PUT /api/profile` | prijavljen | `notifyBeforeMinutes` (1–60); PUT preračunava `scheduledAt` za PENDING, SENT ne dira |
 | `GET /api/zones` | javno | zone sa cenovnikom i pravilima |
 | `GET /api/zones/{id}/quote` | javno | trajanja koja se sada mogu kupiti, sa cenama, ili razlog zašto ne mogu |
 | `GET/POST /api/vehicles`, `DELETE /api/vehicles/{id}` | prijavljen | vozila korisnika |
@@ -100,6 +101,7 @@ Seed (`ZoneSeeder`, proverava ga `ZoneRulesValidator`):
 8. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`. Ako produženje još čeka plaćanje, sesija ide u `GRACE`.
 9. **Kasna potvrda** (`parking.extensions.late-confirm-after`, podrazumevano `20m`): SUCCESS produženja posle isteka, a u ovom roku od pokretanja, i dalje se primenjuje od starog `endAt`. Posle roka PENDING se pita kod PSP-a i zatvara; kasni SUCCESS ide u refundaciju. Za demo: `parking.extensions.late-confirm-after=2m`.
 10. **Obaveštenje o isteku** (`session_expiry_notice`): aktivacija sesije zakazuje jedan `PENDING` red za taj `endAt`, sa `scheduledAt` = kraj minus `notifyBeforeMinutes` (podrazumevano 5). Produženje otkazuje stari `PENDING` i zakazuje red za novi kraj; `SENT` ostaje. `GRACE` i `EXPIRED` otkazuju `PENDING`. Jedinstvenost je `(session_id, end_at)`.
+    Izmena `notifyBeforeMinutes` u profilu preračunava `scheduledAt` za PENDING redove tog korisnika; SENT se ne dira.
     Slanje (`ExpiryNoticeDispatcher`, na 15 s): `SELECT … FOR UPDATE SKIP LOCKED` i zakup (`locked_until` / `locked_by`). Pre slanja sesija mora biti `ACTIVE`, `endAt` isti kao na redu i `now < endAt`; inače `CANCELLED` bez mejla. Posle SMTP-a `SENT` samo ako red i dalje drži ova instanca. SMTP nedostupan: red ostaje `PENDING` i ponavlja se; posle `endAt` se ne šalje. Isporuka je **bar jednom**: pad posle slanja, a pre upisa `SENT`, posle isteka zakupa šalje mejl ponovo. Mejl sadrži vozilo, zonu, vreme isteka i link na `/sesije/{id}` bez tokena; link za produženje samo kad `canExtend`.
 
 Svaka promena statusa porudžbine upisuje `OrderEvent`, a svaka promena sesije `SessionStatusHistory` (ko, kada, iz kog u koji status i zašto). Slanje obaveštenja koristi `SKIP LOCKED` i zakup, pa dve instance ne šalju isti red. Ostali pozadinski poslovi su za jednu instancu; za više instanci (KO) treba ShedLock.
@@ -118,6 +120,7 @@ Pokriveno je ono što utiče na novac i sesiju; trivijalna validacija i Spring/J
 | --- | --- |
 | `PriceCalculatorTest`, `ZoneRulesValidatorTest` | cena po minutu i dobu dana (i preko ponoći), granice i korak trajanja, vreme naplate, ponuda trajanja, ispravnost seed-a |
 | `AuthApiTest`, `VehicleApiTest` | isti email, ista poruka za pogrešnu lozinku i nepostojeći nalog, ograničenje pokušaja, zaštićene putanje, tuđe vozilo |
+| `ProfileApiTest` | izmena `notifyBeforeMinutes`, preračun PENDING, SENT netaknut, opseg 1–60, tuđi redovi |
 | `OrderApiTest` (WireMock PSP) | zaglavlja i telo init-a, iznos sa servera i promenjena cena, tuđi podaci, dupli klik, PSP nedostupan i odbio |
 | `WebhookApiTest` | aktivacija sesije, ponovljen događaj, neispravan/izmenjen/star potpis, FAILED i EXPIRED, pogrešan iznos/valuta, završni status, dve uplate za isto vozilo |
 | `RefundApiTest` (WireMock PSP) | kasni SUCCESS do REFUNDED, webhook REFUNDED i ponavljanje, PSP dole pa gore, prva kupovina |

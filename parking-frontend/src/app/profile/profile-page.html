@@ -1,0 +1,32 @@
+<main class="page narrow">
+  <h1 class="page-title">Profil</h1>
+
+  <section class="card">
+    @if (loadError()) {
+      <p class="form-error" role="alert">{{ loadError() }}</p>
+    } @else if (profile() === null) {
+      <p class="empty" aria-busy="true">Učitavanje…</p>
+    } @else {
+      <p class="muted">{{ profile()!.fullName }} · {{ profile()!.email }}</p>
+      <form [formGroup]="form" (ngSubmit)="save()" novalidate>
+        <label for="notifyBeforeMinutes">Obaveštenje pre isteka (minuti)</label>
+        <input id="notifyBeforeMinutes" type="number" formControlName="notifyBeforeMinutes"
+          min="1" max="60" data-testid="notify-minutes"
+          [attr.aria-invalid]="form.controls.notifyBeforeMinutes.touched && form.controls.notifyBeforeMinutes.invalid" />
+        <p class="muted small">Od 1 do 60. Podrazumevano 5. Važi za sesije koje još nisu dobile mejl.</p>
+        @if (form.controls.notifyBeforeMinutes.touched && form.controls.notifyBeforeMinutes.invalid) {
+          <p class="field-error">Unesite ceo broj od 1 do 60</p>
+        }
+        @if (error()) {
+          <p class="form-error" role="alert" data-testid="error">{{ error() }}</p>
+        }
+        @if (saved()) {
+          <p class="muted" data-testid="saved">Sačuvano.</p>
+        }
+        <button class="button full form-actions" type="submit" [disabled]="saving()" data-testid="save">
+          {{ saving() ? 'Čuvanje…' : 'Sačuvaj' }}
+        </button>
+      </form>
+    }
+  </section>
+</main>
