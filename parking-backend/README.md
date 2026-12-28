@@ -42,6 +42,8 @@ Swagger: <https://localhost:8085/swagger-ui.html>. Token iz `/api/auth/login` se
 | `GET /api/sessions/active`, `GET /api/sessions` | prijavljen | aktivne sesije sa preostalim vremenom, istorija |
 | `GET /api/sessions/{id}` | prijavljen | sesija sa uplatama (identifikatori transakcije) i tragom promena |
 | `GET /api/sessions/{id}/payment-check` | prijavljen | provera uplate kod PSP-a po `globalTransactionId` |
+| `GET /api/sessions/{id}/extension-quote` | prijavljen | trajanja i cene produženja od trenutnog `endAt` |
+| `POST /api/sessions/{id}/extensions` | prijavljen | pokretanje produženja: `{durationMinutes, expectedAmount}` → `paymentPageUrl` |
 | `POST /api/payments/webhook` | PSP, `X-PSP-Signature` | ishod plaćanja |
 
 Korisnik vidi samo svoje podatke: tuđe vozilo, porudžbina i sesija vraćaju `404`. Greške imaju isti oblik (`ApiError`) kao u ostalim servisima.
@@ -93,7 +95,8 @@ Seed (`ZoneSeeder`, proverava ga `ZoneRulesValidator`):
 5. **Usklađivanje** (`OrderStatusSync`): porudžbina bez ishoda starija od 1 min proverava se upitom statusa (`GET /api/v1/transactions?merchantOrderId=`), najviše jednom u minuti. Isto važi za `REFUND_PENDING` (`REFUNDED` zatvara porudžbinu). Pokreću ga stranica rezultata (`GET /api/orders/{id}`) i reconciler na 60 s. Porudžbinu koju PSP ne zna posle 30 min proglašava neuspelom. Posle 24 h (`reconcile-max-age`) se porudžbina bez ishoda više ne proverava sama, npr. kad PSP javlja iznos koji se ne poklapa. Tada ostaje za ručnu proveru, uz grešku u logu. `REFUND_PENDING` se proverava i posle 24 h.
 6. **Refundacija** (`RefundService`, na 60 s): porudžbina `REFUND_PENDING` (prva kupovina ili produženje) zove `POST /api/v1/transactions/{id}/refund`. `200` odmah zatvara `REFUNDED`; `202` čeka webhook. PSP nedostupan: sledeći prolaz ponavlja. Za produženje se upisuje `SessionStatusHistory` sa `extensionId`.
 7. **Provera aktivne sesije** (`SessionService.checkPayment`, spec tačka 6b): parking pita PSP po `GLOBAL_TRANSACTION_ID`-u (`GET /api/v1/transactions?globalTransactionId=`). Odgovor je potvrda samo ako je `SUCCESS` sa istom transakcijom, porudžbinom, iznosom i valutom. Provera ništa ne menja.
-8. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`.
+8. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`. Ako produženje još čeka plaćanje, sesija ide u `GRACE`.
+9. **Kasna potvrda** (`parking.extensions.late-confirm-after`, podrazumevano `20m`): SUCCESS produženja posle isteka, a u ovom roku od pokretanja, i dalje se primenjuje od starog `endAt`. Posle roka PENDING se pita kod PSP-a i zatvara; kasni SUCCESS ide u refundaciju. Za demo: `parking.extensions.late-confirm-after=2m`.
 
 Svaka promena statusa porudžbine upisuje `OrderEvent`, a svaka promena sesije `SessionStatusHistory` (ko, kada, iz kog u koji status i zašto). Pozadinski poslovi su za jednu instancu (KT1). Za više instanci (KO) treba ShedLock.
 
