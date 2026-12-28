@@ -1,6 +1,7 @@
 package com.example.parking_backend.config;
 
 import com.example.parking_backend.order.OrderStatusSync;
+import com.example.parking_backend.payment.RefundService;
 import com.example.parking_backend.session.ExtensionPendingTimeout;
 import com.example.parking_backend.session.SessionExpiryService;
 import lombok.extern.slf4j.Slf4j;
@@ -21,12 +22,14 @@ public class SchedulingConfig {
     private final SessionExpiryService expiry;
     private final OrderStatusSync statusSync;
     private final ExtensionPendingTimeout extensionTimeout;
+    private final RefundService refunds;
 
     public SchedulingConfig(SessionExpiryService expiry, OrderStatusSync statusSync,
-                            ExtensionPendingTimeout extensionTimeout) {
+                            ExtensionPendingTimeout extensionTimeout, RefundService refunds) {
         this.expiry = expiry;
         this.statusSync = statusSync;
         this.extensionTimeout = extensionTimeout;
+        this.refunds = refunds;
     }
 
     @Scheduled(fixedDelayString = "${parking.sessions.expiry-job-interval-ms:30000}", initialDelay = 10_000)
@@ -53,6 +56,15 @@ public class SchedulingConfig {
             extensionTimeout.closeStale();
         } catch (RuntimeException e) {
             log.error("Zatvaranje isteklih produženja nije uspelo", e);
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${parking.payments.reconcile-interval-ms:60000}", initialDelay = 30_000)
+    public void retryRefunds() {
+        try {
+            refunds.retryPending();
+        } catch (RuntimeException e) {
+            log.error("Ponavljanje refundacija nije uspelo", e);
         }
     }
 }

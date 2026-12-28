@@ -68,6 +68,39 @@ class OrderStatusSyncTest extends ApiTestBase {
     }
 
     @Test
+    void refundPendingPrihvataRefundedIzUpitaStatusa() throws Exception {
+        String token = newUser();
+        long vehicle = addVehicle(token, "BG306AA");
+        String first = pendingOrder(token, vehicle, "Z1", 30, "60.00");
+        String second = pendingOrder(token, vehicle, "Z2", 60, "90.00");
+        webhookFor(first, "SUCCESS").andExpect(status().isOk());
+        webhookFor(second, "SUCCESS").andExpect(status().isOk());
+        assertThat(order(second).getStatus()).isEqualTo(OrderStatus.REFUND_PENDING);
+
+        stubPspStatus(order(second), "REFUNDED");
+        clock.advance(Duration.ofMinutes(2));
+        sync.reconcile();
+
+        assertThat(order(second).getStatus()).isEqualTo(OrderStatus.REFUNDED);
+    }
+
+    @Test
+    void refundPendingPrihvataRefundPendingIzUpitaStatusa() throws Exception {
+        String token = newUser();
+        long vehicle = addVehicle(token, "BG307AA");
+        String first = pendingOrder(token, vehicle, "Z1", 30, "60.00");
+        String second = pendingOrder(token, vehicle, "Z2", 60, "90.00");
+        webhookFor(first, "SUCCESS").andExpect(status().isOk());
+        webhookFor(second, "SUCCESS").andExpect(status().isOk());
+
+        stubPspStatus(order(second), "REFUND_PENDING");
+        clock.advance(Duration.ofMinutes(2));
+        sync.reconcile();
+
+        assertThat(order(second).getStatus()).isEqualTo(OrderStatus.REFUND_PENDING);
+    }
+
+    @Test
     void porudzbinaStarijaOd24hSeViseNeProveravaSama() throws Exception {
         String token = newUser();
         String id = pendingOrder(token, addVehicle(token, "BG305AA"), "Z1", 30, "60.00");

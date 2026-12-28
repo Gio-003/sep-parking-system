@@ -147,7 +147,8 @@ public abstract class ApiTestBase {
 
     /** PSP na upit statusa vraća dati status za porudžbinu. */
     protected void stubPspStatus(ParkingOrder o, String status) {
-        boolean outcome = status.equals("SUCCESS") || status.equals("FAILED") || status.equals("ERROR");
+        boolean outcome = status.equals("SUCCESS") || status.equals("FAILED") || status.equals("ERROR")
+                || status.equals("REFUNDED");
         WireMockServers.PSP.stubFor(WireMock.get(urlPathEqualTo(PSP_TX_PATH))
                 .withQueryParam("merchantOrderId", WireMock.equalTo(o.getMerchantOrderId()))
                 .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
@@ -160,6 +161,24 @@ public abstract class ApiTestBase {
                                         outcome ? "\"CARD\"" : "null",
                                         outcome ? "\"9d2e5f1a-0000-4000-8000-000000000002\"" : "null",
                                         outcome ? "\"2026-12-02T10:01:05Z\"" : "null"))));
+    }
+
+    /** PSP na POST refund vraća dati HTTP kod i status. */
+    protected void stubPspRefund(ParkingOrder o, int http, String status) {
+        WireMockServers.PSP.stubFor(WireMock.post(urlPathEqualTo(PSP_TX_PATH + "/" + o.getPspTransactionId() + "/refund"))
+                .willReturn(aResponse().withStatus(http).withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"pspTransactionId":"%s","merchantOrderId":"%s","status":"%s","amount":%s,
+                                 "currency":"%s","paymentMethod":"CARD","globalTransactionId":"9d2e5f1a-0000-4000-8000-000000000002",
+                                 "acquirerTimestamp":"2026-12-02T10:01:05Z",
+                                 "createdAt":"2026-12-02T10:00:00Z","updatedAt":"2026-12-02T10:01:00Z"}"""
+                                .formatted(o.getPspTransactionId(), o.getMerchantOrderId(), status,
+                                        o.getAmount().toPlainString(), o.getCurrency()))));
+    }
+
+    protected void stubPspRefundUnavailable(ParkingOrder o) {
+        WireMockServers.PSP.stubFor(WireMock.post(urlPathEqualTo(PSP_TX_PATH + "/" + o.getPspTransactionId() + "/refund"))
+                .willReturn(aResponse().withStatus(503)));
     }
 
     // --- webhook ---

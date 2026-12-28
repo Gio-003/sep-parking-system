@@ -115,6 +115,37 @@ public class ExtensionApplyService {
                 updated.getId(), updated.getEndAt());
     }
 
+    /**
+     * Novac je vraćen: produženje REFUND_PENDING → REFUNDED i trag u istoriji sesije sa
+     * {@code extensionId}. Porudžbina je već zaključana.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void refunded(ParkingOrder order, Instant now) {
+        SessionExtension extension = extensions.findForUpdate(order.getMerchantOrderId()).orElse(null);
+        if (extension == null) {
+            log.error("REFUNDED za produženje {}, a red produženja ne postoji", order.getMerchantOrderId());
+            return;
+        }
+        if (extension.getStatus() == ExtensionStatus.REFUNDED) {
+            return;
+        }
+        if (extension.getStatus() != ExtensionStatus.REFUND_PENDING) {
+            log.warn("REFUNDED za produženje {} koje je {}", order.getMerchantOrderId(), extension.getStatus());
+            return;
+        }
+        extension.setStatus(ExtensionStatus.REFUNDED);
+        ParkingSession session = sessions.findById(extension.getSession().getId()).orElseThrow();
+        history.save(SessionStatusHistory.builder()
+                .session(session)
+                .extension(extension)
+                .fromStatus(session.getStatus())
+                .toStatus(session.getStatus())
+                .endAt(session.getEndAt())
+                .reason("Refundacija završena (" + extension.getMerchantOrderId() + ")")
+                .occurredAt(now)
+                .build());
+    }
+
     /** Plaćanje nije uspelo: produženje FAILED, {@code endAt} se ne dira. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void unpaid(ParkingOrder order, OrderStatus orderTarget, String reason, EventSource source, Instant now) {

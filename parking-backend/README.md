@@ -88,10 +88,12 @@ Seed (`ZoneSeeder`, proverava ga `ZoneRulesValidator`):
 4. **Ishod** (`PaymentOutcomeService`, isto za webhook i upit statusa). Porudžbina se zaključava, pa se proveravaju `pspTransactionId`, iznos i valuta.
    - `SUCCESS`: `SessionActivator` zaključa vozilo i napravi sesiju (početak = trenutak potvrde), a porudžbina postaje `PAID`. Ako vozilo već ima sesiju koja traje, porudžbina ide u `REFUND_PENDING`.
    - `FAILED`/`ERROR` → `FAILED`, `EXPIRED` → `EXPIRED`. Sesija se ne pravi.
-   - Završni status se ne prepisuje.
-5. **Usklađivanje** (`OrderStatusSync`): porudžbina bez ishoda starija od 1 min proverava se upitom statusa (`GET /api/v1/transactions?merchantOrderId=`), najviše jednom u minuti. Pokreću ga stranica rezultata (`GET /api/orders/{id}`) i reconciler na 60 s. Porudžbinu koju PSP ne zna posle 30 min proglašava neuspelom. Posle 24 h (`reconcile-max-age`) se porudžbina bez ishoda više ne proverava sama, npr. kad PSP javlja iznos koji se ne poklapa. Tada ostaje za ručnu proveru, uz grešku u logu.
-6. **Provera aktivne sesije** (`SessionService.checkPayment`, spec tačka 6b): parking pita PSP po `GLOBAL_TRANSACTION_ID`-u (`GET /api/v1/transactions?globalTransactionId=`). Odgovor je potvrda samo ako je `SUCCESS` sa istom transakcijom, porudžbinom, iznosom i valutom. Provera ništa ne menja.
-7. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`.
+   - `REFUND_PENDING`: porudžbina ostaje u refundaciji. `REFUNDED`: porudžbina (i produženje) postaju `REFUNDED`.
+   - Završni status se ne prepisuje, osim `REFUND_PENDING` → `REFUNDED`.
+5. **Usklađivanje** (`OrderStatusSync`): porudžbina bez ishoda starija od 1 min proverava se upitom statusa (`GET /api/v1/transactions?merchantOrderId=`), najviše jednom u minuti. Isto važi za `REFUND_PENDING` (`REFUNDED` zatvara porudžbinu). Pokreću ga stranica rezultata (`GET /api/orders/{id}`) i reconciler na 60 s. Porudžbinu koju PSP ne zna posle 30 min proglašava neuspelom. Posle 24 h (`reconcile-max-age`) se porudžbina bez ishoda više ne proverava sama, npr. kad PSP javlja iznos koji se ne poklapa. Tada ostaje za ručnu proveru, uz grešku u logu. `REFUND_PENDING` se proverava i posle 24 h.
+6. **Refundacija** (`RefundService`, na 60 s): porudžbina `REFUND_PENDING` (prva kupovina ili produženje) zove `POST /api/v1/transactions/{id}/refund`. `200` odmah zatvara `REFUNDED`; `202` čeka webhook. PSP nedostupan: sledeći prolaz ponavlja. Za produženje se upisuje `SessionStatusHistory` sa `extensionId`.
+7. **Provera aktivne sesije** (`SessionService.checkPayment`, spec tačka 6b): parking pita PSP po `GLOBAL_TRANSACTION_ID`-u (`GET /api/v1/transactions?globalTransactionId=`). Odgovor je potvrda samo ako je `SUCCESS` sa istom transakcijom, porudžbinom, iznosom i valutom. Provera ništa ne menja.
+8. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`.
 
 Svaka promena statusa porudžbine upisuje `OrderEvent`, a svaka promena sesije `SessionStatusHistory` (ko, kada, iz kog u koji status i zašto). Pozadinski poslovi su za jednu instancu (KT1). Za više instanci (KO) treba ShedLock.
 
@@ -111,8 +113,9 @@ Pokriveno je ono što utiče na novac i sesiju; trivijalna validacija i Spring/J
 | `AuthApiTest`, `VehicleApiTest` | isti email, ista poruka za pogrešnu lozinku i nepostojeći nalog, ograničenje pokušaja, zaštićene putanje, tuđe vozilo |
 | `OrderApiTest` (WireMock PSP) | zaglavlja i telo init-a, iznos sa servera i promenjena cena, tuđi podaci, dupli klik, PSP nedostupan i odbio |
 | `WebhookApiTest` | aktivacija sesije, ponovljen događaj, neispravan/izmenjen/star potpis, FAILED i EXPIRED, pogrešan iznos/valuta, završni status, dve uplate za isto vozilo |
-| `OrderStatusSyncTest` | upit statusa posle 1 min, reconciler, napuštena porudžbina, granica od 24 h |
+| `RefundApiTest` (WireMock PSP) | kasni SUCCESS do REFUNDED, webhook REFUNDED i ponavljanje, PSP dole pa gore, prva kupovina |
+| `OrderStatusSyncTest` | upit statusa posle 1 min, reconciler, napuštena porudžbina, granica od 24 h, REFUND_PENDING/REFUNDED |
 | `SessionApiTest` | preostalo vreme, istek i istorija, detalji sesije sa identifikatorima transakcije, provera uplate po `globalTransactionId` |
 | `ConcurrentPaymentPostgresTest` (Testcontainers) | istovremeni dupli klik: jedna porudžbina; isti webhook istovremeno i istovremene uplate za isto vozilo: jedna sesija |
 
-Ukupno 35 testova (3 traže Docker).
+Ukupno 69 testova (Testcontainers traže Docker).

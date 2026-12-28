@@ -27,7 +27,8 @@ public final class Webhooks {
 
     public static String event(String eventId, String merchantOrderId, String pspTransactionId, String status,
                                String amount, String currency) {
-        boolean outcome = status.equals("SUCCESS") || status.equals("FAILED") || status.equals("ERROR");
+        boolean outcome = status.equals("SUCCESS") || status.equals("FAILED") || status.equals("ERROR")
+                || status.equals("REFUNDED");
         return """
                 {"eventId":"%s","eventType":"transaction.status","pspTransactionId":"%s","merchantOrderId":"%s",\
                 "status":"%s","amount":%s,"currency":"%s","paymentMethod":"CARD","globalTransactionId":%s,\

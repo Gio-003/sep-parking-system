@@ -18,10 +18,13 @@ public record PaymentOutcome(
         String globalTransactionId,
         Instant acquirerTimestamp) {
 
-    /** PSP je dao ishod (SUCCESS, FAILED, ERROR, EXPIRED); INITIATED i REDIRECTED nisu završni. */
+    /**
+     * PSP je dao ishod (SUCCESS, FAILED, ERROR, EXPIRED, REFUNDED); INITIATED, REDIRECTED i
+     * REFUND_PENDING nisu završni.
+     */
     public boolean isFinal() {
         return "SUCCESS".equals(status) || "FAILED".equals(status) || "ERROR".equals(status)
-                || "EXPIRED".equals(status);
+                || "EXPIRED".equals(status) || "REFUNDED".equals(status);
     }
 
     public static PaymentOutcome from(PspWebhookEvent e) {

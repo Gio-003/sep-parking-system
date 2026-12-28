@@ -10,11 +10,12 @@ import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
 
 import java.net.http.HttpClient;
+import java.util.UUID;
 
 /**
- * HTTP klijent prema PSP-u: init transakcije i upit statusa, sa {@code X-Merchant-Id} i
- * {@code X-Api-Key}. Jedan poziv, bez ponavljanja (init je kod PSP-a idempotentan po
- * merchantOrderId, pa ponavljanje radi pozivalac). API ključ se nikad ne loguje.
+ * HTTP klijent prema PSP-u: init transakcije, upit statusa i refundacija, sa {@code X-Merchant-Id} i
+ * {@code X-Api-Key}. Jedan poziv, bez ponavljanja (init i refund su kod PSP-a idempotentni,
+ * pa ponavljanje radi pozivalac). API ključ se nikad ne loguje.
  * <p>
  * JDK HttpClient je zaključan na HTTP/1.1, isto kao u card-plugin-u i psp-backend-u (h2c upgrade
  * na običnom http-u kvari telo POST-a). Preusmerenja se ne prate.
@@ -55,6 +56,25 @@ public class PspClient {
     }
 
     public record StatusUnavailable(String reason) implements StatusOutcome {
+    }
+
+    /** ishod POST refund */
+    public sealed interface RefundOutcome {
+    }
+
+    /** 200: plugin je potvrdio, transakcija je REFUNDED */
+    public record Refunded(PspTransaction transaction) implements RefundOutcome {
+    }
+
+    /** 202: refundacija je započeta, parking čeka webhook ili upit statusa */
+    public record RefundPending(PspTransaction transaction) implements RefundOutcome {
+    }
+
+    /** PSP je trajno odbio (401, 404, 409): ponavljanje ne pomaže */
+    public record RefundRejected(int status, String reason) implements RefundOutcome {
+    }
+
+    public record RefundUnavailable(String reason) implements RefundOutcome {
     }
 
     private final PspProperties properties;
@@ -106,6 +126,45 @@ public class PspClient {
                     });
         } catch (RestClientException e) {
             return new Unavailable("PSP nije dostupan (" + e.getClass().getSimpleName() + ")");
+        }
+    }
+
+    /** Refundacija SUCCESS transakcije (docs/parking-psp-api.md, odeljak 5). Idempotentno. */
+    public RefundOutcome refund(UUID pspTransactionId) {
+        if (!properties.hasCredentials()) {
+            return new RefundUnavailable("PSP pristupni podaci nisu podešeni");
+        }
+        try {
+            return rest.post()
+                    .uri(TRANSACTIONS_PATH + "/" + pspTransactionId + "/refund")
+                    .header(MERCHANT_HEADER, properties.merchantId())
+                    .header(API_KEY_HEADER, properties.apiKey())
+                    .exchange((req, res) -> {
+                        int status = res.getStatusCode().value();
+                        if (status == 200 || status == 202) {
+                            PspTransaction body = res.bodyTo(PspTransaction.class);
+                            if (body == null || body.status() == null) {
+                                return new RefundUnavailable("PSP je vratio nepotpun odgovor");
+                            }
+                            if (status == 200 && "REFUNDED".equals(body.status())) {
+                                return new Refunded(body);
+                            }
+                            if (status == 202) {
+                                return new RefundPending(body);
+                            }
+                            return new RefundUnavailable("PSP je vratio neočekivan status " + body.status());
+                        }
+                        if (status == 401) {
+                            log.error("PSP je odbio pristupne podatke (401) pri refundaciji");
+                            return new RefundRejected(401, "PSP je odbio pristupne podatke");
+                        }
+                        if (status == 404 || status == 409) {
+                            return new RefundRejected(status, "PSP je odbio refundaciju (HTTP " + status + ")");
+                        }
+                        return new RefundUnavailable("PSP je vratio HTTP " + status);
+                    });
+        } catch (RestClientException e) {
+            return new RefundUnavailable("PSP nije dostupan (" + e.getClass().getSimpleName() + ")");
         }
     }
 

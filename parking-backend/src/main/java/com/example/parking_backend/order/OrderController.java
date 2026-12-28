@@ -59,7 +59,7 @@ public class OrderController {
     @GetMapping("/{merchantOrderId}")
     public OrderView get(@AuthenticationPrincipal AuthUser user, @PathVariable String merchantOrderId) {
         ParkingOrder order = find(user, merchantOrderId);
-        if (!order.getStatus().isFinal()) {
+        if (!order.getStatus().isFinal() || order.getStatus() == OrderStatus.REFUND_PENDING) {
             statusSync.checkIfDue(order);
             order = find(user, merchantOrderId);
         }

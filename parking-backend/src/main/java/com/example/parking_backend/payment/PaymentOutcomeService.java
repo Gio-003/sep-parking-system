@@ -24,6 +24,8 @@ import java.util.Objects;
  *   <li>FAILED, ERROR → FAILED (ERROR uz poruku da je došlo do greške)</li>
  *   <li>EXPIRED → EXPIRED</li>
  *   <li>INITIATED, REDIRECTED → porudžbina ostaje bez ishoda (CREATED prelazi u PENDING)</li>
+ *   <li>REFUND_PENDING → porudžbina ostaje u refundaciji</li>
+ *   <li>REFUNDED → porudžbina i produženje REFUNDED</li>
  * </ul>
  * Pre svega se proverava da {@code pspTransactionId}, iznos i valuta odgovaraju porudžbini: iznos
  * se nikad ne uzima iz poruke, nego se poredi sa iznosom koji je parking sam izračunao.
@@ -90,6 +92,17 @@ public class PaymentOutcomeService {
             // odgovor na init nije stigao do parkinga, ali PSP transakcija postoji
             order.setPspTransactionId(outcome.pspTransactionId());
         }
+        if (target == OrderStatus.REFUNDED) {
+            return refunded(order, source, now);
+        }
+        if (target == OrderStatus.REFUND_PENDING) {
+            if (order.getStatus() == OrderStatus.REFUND_PENDING || order.getStatus() == OrderStatus.REFUNDED) {
+                return Result.UNCHANGED;
+            }
+            log.warn("PSP ({}) javlja REFUND_PENDING za porudžbinu {} koja je {}", source,
+                    order.getMerchantOrderId(), order.getStatus());
+            return Result.CONFLICT;
+        }
         if (target == OrderStatus.PENDING) {
             if (order.getStatus() == OrderStatus.CREATED) {
                 transitions.change(order, OrderStatus.PENDING, source, "PSP: " + outcome.status(), now);
@@ -99,7 +112,8 @@ public class PaymentOutcomeService {
         }
         if (order.getStatus().isFinal()) {
             boolean same = order.getStatus() == target
-                    || (target == OrderStatus.PAID && order.getStatus() == OrderStatus.REFUND_PENDING);
+                    || (target == OrderStatus.PAID && (order.getStatus() == OrderStatus.REFUND_PENDING
+                    || order.getStatus() == OrderStatus.REFUNDED));
             if (!same) {
                 log.warn("PSP ({}) javlja {} za porudžbinu {} koja je već {}", source, outcome.status(),
                         order.getMerchantOrderId(), order.getStatus());
@@ -142,6 +156,23 @@ public class PaymentOutcomeService {
         }
     }
 
+    private Result refunded(ParkingOrder order, EventSource source, Instant now) {
+        if (order.getStatus() == OrderStatus.REFUNDED) {
+            return Result.UNCHANGED;
+        }
+        if (order.getStatus() != OrderStatus.REFUND_PENDING && order.getStatus() != OrderStatus.PAID) {
+            log.warn("PSP ({}) javlja REFUNDED za porudžbinu {} koja je {}", source, order.getMerchantOrderId(),
+                    order.getStatus());
+            return Result.CONFLICT;
+        }
+        order.setStatusReason("Iznos je vraćen.");
+        if (order.getType() == OrderType.EXTENSION) {
+            extensions.refunded(order, now);
+        }
+        transitions.change(order, OrderStatus.REFUNDED, source, "Refundacija završena", now);
+        return Result.APPLIED;
+    }
+
     private static String mismatch(ParkingOrder order, PaymentOutcome outcome) {
         if (order.getPspTransactionId() != null && !order.getPspTransactionId().equals(outcome.pspTransactionId())) {
             return "pspTransactionId se ne poklapa";
@@ -165,6 +196,8 @@ public class PaymentOutcomeService {
             case "FAILED", "ERROR" -> OrderStatus.FAILED;
             case "EXPIRED" -> OrderStatus.EXPIRED;
             case "INITIATED", "REDIRECTED" -> OrderStatus.PENDING;
+            case "REFUND_PENDING" -> OrderStatus.REFUND_PENDING;
+            case "REFUNDED" -> OrderStatus.REFUNDED;
             default -> null;
         };
     }

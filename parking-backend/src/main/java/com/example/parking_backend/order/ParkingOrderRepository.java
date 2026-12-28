@@ -58,19 +58,31 @@ public interface ParkingOrderRepository extends JpaRepository<ParkingOrder, Long
     /**
      * Porudžbine bez ishoda napravljene između {@code createdAfter} i {@code createdBefore}, koje
      * nisu proveravane posle {@code checkedBefore}. Najstarije prve.
+     * {@code REFUND_PENDING} se proverava bez starosne granice: refundacija mora da se završi.
      */
     @Query("""
             SELECT o.merchantOrderId FROM ParkingOrder o
-             WHERE o.status IN (com.example.parking_backend.order.OrderStatus.CREATED,
-                                com.example.parking_backend.order.OrderStatus.PENDING)
-               AND o.createdAt < :createdBefore
-               AND o.createdAt > :createdAfter
+             WHERE (
+                     (o.status IN (com.example.parking_backend.order.OrderStatus.CREATED,
+                                   com.example.parking_backend.order.OrderStatus.PENDING)
+                      AND o.createdAt < :createdBefore
+                      AND o.createdAt > :createdAfter)
+                     OR o.status = com.example.parking_backend.order.OrderStatus.REFUND_PENDING
+                   )
                AND (o.statusCheckedAt IS NULL OR o.statusCheckedAt < :checkedBefore)
              ORDER BY o.id
             """)
     List<String> findNeedingStatusCheck(@Param("createdAfter") Instant createdAfter,
                                         @Param("createdBefore") Instant createdBefore,
                                         @Param("checkedBefore") Instant checkedBefore, Pageable page);
+
+    /** Porudžbine koje čekaju refundaciju kod PSP-a. */
+    @Query("""
+            SELECT o.merchantOrderId FROM ParkingOrder o
+             WHERE o.status = com.example.parking_backend.order.OrderStatus.REFUND_PENDING
+             ORDER BY o.id
+            """)
+    List<String> findRefundPending(Pageable page);
 
     /**
      * Beleži upit statusa. Atomski je: od istovremenih provera iste porudžbine (stranica rezultata,
@@ -82,7 +94,8 @@ public interface ParkingOrderRepository extends JpaRepository<ParkingOrder, Long
             UPDATE ParkingOrder o SET o.statusCheckedAt = :now
              WHERE o.id = :id
                AND o.status IN (com.example.parking_backend.order.OrderStatus.CREATED,
-                                com.example.parking_backend.order.OrderStatus.PENDING)
+                                com.example.parking_backend.order.OrderStatus.PENDING,
+                                com.example.parking_backend.order.OrderStatus.REFUND_PENDING)
                AND (o.statusCheckedAt IS NULL OR o.statusCheckedAt < :checkedBefore)
             """)
     int claimStatusCheck(@Param("id") Long id, @Param("now") Instant now,

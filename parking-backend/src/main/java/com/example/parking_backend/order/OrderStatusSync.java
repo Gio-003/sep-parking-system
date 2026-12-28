@@ -47,7 +47,9 @@ public class OrderStatusSync {
     /** Proverava porudžbinu ako je bez ishoda dovoljno dugo i nije skoro proveravana. */
     public void checkIfDue(ParkingOrder order) {
         Instant now = clock.instant();
-        if (order.getStatus().isFinal() || order.getCreatedAt().isAfter(now.minus(properties.statusCheckAfter()))) {
+        boolean refund = order.getStatus() == OrderStatus.REFUND_PENDING;
+        if (!refund && (order.getStatus().isFinal()
+                || order.getCreatedAt().isAfter(now.minus(properties.statusCheckAfter())))) {
             return;
         }
         if (orders.claimStatusCheck(order.getId(), now, now.minus(properties.statusRecheckEvery())) != 1) {
@@ -87,7 +89,10 @@ public class OrderStatusSync {
                 log.info("Upit statusa za {}: PSP {} -> {}", merchantOrderId, found.transaction().status(), result);
             }
         } else if (outcome instanceof PspClient.NotFound) {
-            if (createdAt.isBefore(now.minus(properties.abandonAfter()))) {
+            ParkingOrder current = orders.findByMerchantOrderId(merchantOrderId).orElse(null);
+            if (current != null && current.getStatus() == OrderStatus.REFUND_PENDING) {
+                log.error("Upit statusa za {}: PSP ne zna za porudžbinu koja čeka refundaciju", merchantOrderId);
+            } else if (createdAt.isBefore(now.minus(properties.abandonAfter()))) {
                 transitions.failIfOpen(merchantOrderId, "Plaćanje nije započeto", EventSource.SYSTEM,
                         "PSP ne zna za porudžbinu posle " + properties.abandonAfter().toMinutes() + " min");
             } else {
