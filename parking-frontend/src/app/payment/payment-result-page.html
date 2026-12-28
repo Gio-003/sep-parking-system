@@ -88,7 +88,21 @@
     @switch (view()) {
       @case ('paid') {
         @if (order()?.sessionId; as sessionId) {
-          <a class="button" [routerLink]="['/sesije', sessionId]" data-testid="to-session">Detalji parkiranja</a>
+          <a class="button" [routerLink]="['/sesije', sessionId]" data-testid="to-session">Nazad na parkiranje</a>
+        }
+      }
+      @case ('refund') {
+        @if (order()?.sessionId; as sessionId) {
+          <a class="button" [routerLink]="['/sesije', sessionId]" data-testid="to-session">Nazad na parkiranje</a>
+        } @else {
+          <a class="button secondary" routerLink="/istorija">Istorija plaćanja</a>
+        }
+      }
+      @case ('processing') {
+        @if (order()?.sessionId; as sessionId) {
+          <a class="button secondary" [routerLink]="['/sesije', sessionId]" data-testid="to-session">Nazad na parkiranje</a>
+        } @else {
+          <a class="button secondary" routerLink="/istorija">Istorija plaćanja</a>
         }
       }
       @case ('failed') {

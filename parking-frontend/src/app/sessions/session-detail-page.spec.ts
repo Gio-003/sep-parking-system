@@ -57,6 +57,10 @@ describe('SessionDetailPage', () => {
     expect(q('history')!.textContent).toContain('Plaćanje potvrđeno');
   });
 
+  it('dugme Produži samo kad canExtend', () => {
+    expect(q('extend')).toBeNull();
+  });
+
   it('proverava plaćanje kod PSP-a i prikazuje da li ga PSP potvrđuje', () => {
     q('check')!.click();
     http.expectOne(`${API}/api/sessions/5/payment-check`).flush({
@@ -66,5 +70,51 @@ describe('SessionDetailPage', () => {
     fixture.detectChanges();
 
     expect(q('check-result')!.textContent).toContain('PSP potvrđuje uplatu');
+  });
+});
+
+describe('SessionDetailPage produženje', () => {
+  let fixture: ComponentFixture<SessionDetailPage>;
+  let http: HttpTestingController;
+  const q = (testId: string) =>
+    (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>(`[data-testid="${testId}"]`);
+
+  beforeEach(() => {
+    TestBed.configureTestingModule({
+      imports: [SessionDetailPage],
+      providers: [provideRouter([]), provideHttpClient(), provideHttpClientTesting(),
+        { provide: LOCALE_ID, useValue: 'sr-Latn' }],
+    });
+    TestBed.inject(AppConfig).apply({ parkingApiUrl: API });
+    http = TestBed.inject(HttpTestingController);
+  });
+
+  afterEach(() => http.verify());
+
+  it('prikazuje Produži kad canExtend', () => {
+    fixture = TestBed.createComponent(SessionDetailPage);
+    fixture.componentRef.setInput('id', '5');
+    fixture.detectChanges();
+    http.expectOne(`${API}/api/sessions/5`).flush({
+      ...DETAIL,
+      session: { ...DETAIL.session, canExtend: true },
+    });
+    fixture.detectChanges();
+
+    expect(q('extend')!.textContent).toContain('Produži');
+  });
+
+  it('GRACE na detalju prikazuje Produženje u obradi', () => {
+    fixture = TestBed.createComponent(SessionDetailPage);
+    fixture.componentRef.setInput('id', '5');
+    fixture.detectChanges();
+    http.expectOne(`${API}/api/sessions/5`).flush({
+      ...DETAIL,
+      session: { ...DETAIL.session, status: 'GRACE', canExtend: false, remainingSeconds: 0 },
+    });
+    fixture.detectChanges();
+
+    expect(q('status')!.textContent).toContain('Produženje u obradi');
+    expect(q('extend')).toBeNull();
   });
 });

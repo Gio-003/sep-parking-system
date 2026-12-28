@@ -7,6 +7,7 @@ import { NotFoundPage } from './not-found-page';
 import { NewParkingPage } from './parking/new-parking-page';
 import { PaymentResultPage } from './payment/payment-result-page';
 import { ActiveSessionsPage } from './sessions/active-sessions-page';
+import { ExtendSessionPage } from './sessions/extend-session-page';
 import { SessionDetailPage } from './sessions/session-detail-page';
 import { VehiclesPage } from './vehicles/vehicles-page';
 import { ZonesPage } from './zones/zones-page';
@@ -23,6 +24,7 @@ export const routes: Routes = [
   { path: 'parkiranje', component: NewParkingPage, canActivate: [authGuard], title: 'Novo parkiranje' },
   { path: 'sesije', component: ActiveSessionsPage, canActivate: [authGuard], title: 'Aktivno parkiranje' },
   { path: 'sesije/:id', component: SessionDetailPage, canActivate: [authGuard], title: 'Parkiranje' },
+  { path: 'sesije/:id/produzenje', component: ExtendSessionPage, canActivate: [authGuard], title: 'Produženje' },
   { path: 'vozila', component: VehiclesPage, canActivate: [authGuard], title: 'Vozila' },
   { path: 'istorija', component: HistoryPage, canActivate: [authGuard], title: 'Istorija' },
   { path: 'placanje/uspeh', component: PaymentResultPage, canActivate: [authGuard], data: { kind: 'success' } },

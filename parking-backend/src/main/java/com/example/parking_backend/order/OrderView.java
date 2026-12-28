@@ -35,8 +35,23 @@ public record OrderView(
                 Registrations.display(o.getVehicle().getRegistration()),
                 o.getDurationMinutes(), o.getAmount().setScale(2, RoundingMode.HALF_UP), o.getCurrency(),
                 open ? o.getPaymentPageUrl() : null, o.getPaymentMethod(),
-                o.getSession() == null ? null : o.getSession().getId(),
-                o.getSession() == null ? null : o.getSession().getEndAt(),
+                sessionId(o),
+                sessionEndAt(o),
                 o.getCreatedAt());
+    }
+
+    /** Aktivirana sesija, ili sesija koja se produžava dok produženje još nije primenjeno. */
+    private static Long sessionId(ParkingOrder o) {
+        if (o.getSession() != null) {
+            return o.getSession().getId();
+        }
+        return o.getParentSession() == null ? null : o.getParentSession().getId();
+    }
+
+    private static Instant sessionEndAt(ParkingOrder o) {
+        if (o.getSession() != null) {
+            return o.getSession().getEndAt();
+        }
+        return o.getParentSession() == null ? null : o.getParentSession().getEndAt();
     }
 }

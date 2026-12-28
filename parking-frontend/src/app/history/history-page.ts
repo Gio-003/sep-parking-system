@@ -12,8 +12,8 @@ export const ORDER_STATUS_LABELS: Record<OrderStatus, string> = {
   PAID: 'Plaćeno',
   FAILED: 'Neuspešno',
   EXPIRED: 'Isteklo',
-  REFUND_PENDING: 'Čeka povraćaj',
-  REFUNDED: 'Vraćeno',
+  REFUND_PENDING: 'Novac se vraća',
+  REFUNDED: 'Novac vraćen',
 };
 
 const ORDER_STATUS_CLASS: Record<OrderStatus, string> = {

@@ -2,7 +2,7 @@ import { DatePipe, DecimalPipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, inject, input, OnInit, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
-import { PaymentCheck, SessionDetail } from '../core/api.models';
+import { PaymentCheck, SessionChange, SessionDetail } from '../core/api.models';
 import { errorMessage, formatDuration } from '../core/format';
 import { ParkingApiService } from '../core/parking-api.service';
 import { ORDER_STATUS_LABELS } from '../history/history-page';
@@ -44,6 +44,13 @@ export class SessionDetailPage implements OnInit {
         }
       },
     });
+  }
+
+  protected changeLabel(status: SessionChange['toStatus']): string {
+    if (status === 'GRACE') {
+      return 'Produženje u obradi';
+    }
+    return status === 'ACTIVE' ? 'Aktivirano' : 'Isteklo';
   }
 
   protected checkPayment(): void {

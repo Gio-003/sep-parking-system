@@ -77,6 +77,10 @@
   margin-bottom: 6px;
 }
 
+.card > .button {
+  margin-top: 16px;
+}
+
 .when {
   color: var(--muted);
   margin-right: 8px;

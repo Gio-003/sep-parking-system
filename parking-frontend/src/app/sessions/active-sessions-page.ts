@@ -64,9 +64,9 @@ export class ActiveSessionsPage {
     const now = Date.now();
     this.now.set(now);
     const list = this.running();
-    if (list && list.some((r) => r.deadline <= now)) {
-      // istekla sesija nestaje sa liste (ostaje u istoriji)
-      this.running.set(list.filter((r) => r.deadline > now));
+    if (list && list.some((r) => r.session.status !== 'GRACE' && r.deadline <= now)) {
+      // istekla sesija nestaje sa liste (ostaje u istoriji); GRACE čeka ishod produženja
+      this.running.set(list.filter((r) => r.session.status === 'GRACE' || r.deadline > now));
     }
   }
 }

@@ -14,6 +14,8 @@
         </div>
         @if (d.session.status === 'ACTIVE') {
           <span class="badge success" data-testid="status">Aktivno</span>
+        } @else if (d.session.status === 'GRACE') {
+          <span class="badge warning" data-testid="status">Produženje u obradi</span>
         } @else {
           <span class="badge neutral" data-testid="status">Isteklo</span>
         }
@@ -32,6 +34,9 @@
           <dd>{{ d.session.amountPaid | number: '1.2-2' }} {{ d.session.currency }}</dd>
         </div>
       </dl>
+      @if (d.session.canExtend) {
+        <a class="button" [routerLink]="['/sesije', d.session.id, 'produzenje']" data-testid="extend">Produži</a>
+      }
     </section>
 
     <section class="card">
@@ -78,7 +83,7 @@
         @for (h of d.history; track h.occurredAt) {
           <li>
             <span class="when">{{ h.occurredAt | date: 'd. M. HH:mm:ss' }}</span>
-            <span>{{ h.toStatus === 'ACTIVE' ? 'Aktivirano' : 'Isteklo' }}: {{ h.reason }}</span>
+            <span>{{ changeLabel(h.toStatus) }}: {{ h.reason }}</span>
           </li>
         }
       </ol>

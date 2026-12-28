@@ -18,7 +18,7 @@ public interface ParkingOrderRepository extends JpaRepository<ParkingOrder, Long
 
     Optional<ParkingOrder> findByMerchantOrderId(String merchantOrderId);
 
-    @EntityGraph(attributePaths = {"zone", "vehicle", "session"})
+    @EntityGraph(attributePaths = {"zone", "vehicle", "session", "parentSession"})
     Optional<ParkingOrder> findWithDetailsByMerchantOrderIdAndUserId(String merchantOrderId, Long userId);
 
     /**
@@ -32,7 +32,7 @@ public interface ParkingOrderRepository extends JpaRepository<ParkingOrder, Long
     /** Uplate kojima je sesija pokrenuta ili produžena (KO), prva prva. */
     List<ParkingOrder> findBySessionIdOrderByCreatedAtAsc(Long sessionId);
 
-    @EntityGraph(attributePaths = {"zone", "vehicle", "session"})
+    @EntityGraph(attributePaths = {"zone", "vehicle", "session", "parentSession"})
     List<ParkingOrder> findByUserIdOrderByCreatedAtDesc(Long userId, Pageable page);
 
     /**

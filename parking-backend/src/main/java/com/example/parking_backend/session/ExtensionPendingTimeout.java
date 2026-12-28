@@ -15,7 +15,7 @@ import java.time.Instant;
 import java.util.List;
 
 /**
- * PENDING starije od roka za kasnu potvrdu (20 min od {@code createdAt}) ne sme da ostane
+ * PENDING starije od roka za kasnu potvrdu (od {@code createdAt}) ne sme da ostane
  * zaglavljeno, ni dok je sesija još ACTIVE. Pre zatvaranja se jednom pita PSP: SUCCESS ide kroz
  * ista pravila kao webhook (posle roka → refundacija), svaki drugi ishod zatvara produženje.
  * Ako PSP nije dostupan, red ostaje PENDING za sledeći pokušaj.

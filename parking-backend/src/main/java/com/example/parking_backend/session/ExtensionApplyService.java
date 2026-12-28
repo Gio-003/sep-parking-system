@@ -21,7 +21,7 @@ import java.time.Instant;
  * Primena ishoda plaćanja na produženje (pravila iz koraka c). Poziva se iz obrade webhook-a /
  * upita statusa i iz zatvaranja zaglavljenog PENDING-a.
  * <ul>
- *   <li>SUCCESS u roku 20 min od {@code createdAt}, {@code newEndAt} još nije prošao, zona aktivna
+ *   <li>SUCCESS u roku kasne potvrde od {@code createdAt}, {@code newEndAt} još nije prošao, zona aktivna
  *       i {@code endAt} i dalje {@code baseEndAt}: sesija se produžava od {@code baseEndAt}</li>
  *   <li>SUCCESS inače: produženje i porudžbina idu u {@code REFUND_PENDING}</li>
  *   <li>FAILED / EXPIRED / ERROR: produženje FAILED, plaćeno vreme sesije ostaje</li>

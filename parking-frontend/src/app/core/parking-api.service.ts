@@ -3,6 +3,8 @@ import { inject, Injectable } from '@angular/core';
 import { Observable, throwError } from 'rxjs';
 import { AppConfig } from '../config/app-config';
 import {
+  Extension,
+  ExtensionQuote,
   Order,
   PaymentCheck,
   Session,
@@ -90,6 +92,14 @@ export class ParkingApiService {
   /** PSP po GLOBAL_TRANSACTION_ID-u potvrđuje (ili ne) plaćanje sesije. */
   paymentCheck(id: number): Observable<PaymentCheck> {
     return this.get<PaymentCheck>(`/api/sessions/${id}/payment-check`);
+  }
+
+  extensionQuote(id: number): Observable<ExtensionQuote> {
+    return this.get<ExtensionQuote>(`/api/sessions/${id}/extension-quote`);
+  }
+
+  startExtension(id: number, durationMinutes: number, expectedAmount: number): Observable<Extension> {
+    return this.post<Extension>(`/api/sessions/${id}/extensions`, { durationMinutes, expectedAmount });
   }
 
   private get<T>(path: string): Observable<T> {

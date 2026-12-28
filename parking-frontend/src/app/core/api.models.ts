@@ -88,7 +88,7 @@ export interface Order {
 
 export interface Session {
   id: number;
-  status: 'ACTIVE' | 'EXPIRED';
+  status: 'ACTIVE' | 'GRACE' | 'EXPIRED';
   zoneId: number;
   zoneCode: string;
   zoneName: string;
@@ -118,8 +118,8 @@ export interface SessionPayment {
 }
 
 export interface SessionChange {
-  fromStatus: 'ACTIVE' | 'EXPIRED' | null;
-  toStatus: 'ACTIVE' | 'EXPIRED';
+  fromStatus: 'ACTIVE' | 'GRACE' | 'EXPIRED' | null;
+  toStatus: 'ACTIVE' | 'GRACE' | 'EXPIRED';
   endAt: string;
   reason: string | null;
   occurredAt: string;
@@ -143,10 +143,33 @@ export interface PaymentCheck {
   checkedAt: string;
 }
 
+/** Ponuda trajanja produženja (GET /api/sessions/{id}/extension-quote). */
+export interface ExtensionQuote {
+  sessionId: number;
+  baseEndAt: string;
+  currency: string;
+  calculatedAt: string;
+  maxDurationMinutes: number;
+  options: { durationMinutes: number; amount: number; newEndAt: string }[];
+  unavailableReason: string | null;
+}
+
+export interface Extension {
+  merchantOrderId: string;
+  status: string;
+  durationMinutes: number;
+  amount: number;
+  currency: string;
+  paymentPageUrl: string | null;
+  sessionId: number;
+}
+
 /** Telo greške (ApiError), isto u svim servisima. */
 export interface ApiError {
   status: number;
   error: string;
   message: string;
   fieldErrors?: { field: string; message: string }[];
+  /** samo uz 409 kad produženje već čeka plaćanje */
+  paymentPageUrl?: string | null;
 }

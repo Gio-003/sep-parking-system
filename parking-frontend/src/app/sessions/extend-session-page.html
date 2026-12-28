@@ -1,0 +1,80 @@
+<main class="page narrow">
+  <p class="back"><a [routerLink]="['/sesije', id()]">← Nazad na parkiranje</a></p>
+  <h1 class="page-title">Produženje</h1>
+
+  @switch (state()) {
+    @case ('loading') {
+      <section class="card notice" aria-busy="true" data-testid="loading">Učitavanje…</section>
+    }
+    @case ('failed') {
+      <section class="card notice" role="alert" data-testid="failed">{{ error() }}</section>
+    }
+    @case ('leaving') {
+      <section class="card notice" role="status" data-testid="leaving">
+        <h1>Preusmeravanje na plaćanje…</h1>
+        @if (continueUrl(); as url) {
+          <a class="button" [href]="url" (click)="continueNow($event)">Nastavi</a>
+        }
+      </section>
+    }
+    @default {
+      <section class="card" data-testid="form">
+        @if (quote(); as q) {
+          <p class="small muted hint">
+            Trajanje od {{ q.maxDurationMinutes }} min najviše. Cena se računa od kraja tekućeg parkiranja
+            ({{ q.baseEndAt | date: 'd. M. HH:mm' }}).
+          </p>
+          <fieldset class="durations" [disabled]="state() !== 'ready'">
+            <legend>Trajanje</legend>
+            @if (q.unavailableReason) {
+              <p class="muted" data-testid="unavailable">{{ q.unavailableReason }}</p>
+            } @else {
+              <div class="options" role="radiogroup" data-testid="quote">
+                @for (o of q.options; track o.durationMinutes) {
+                  <button type="button" class="option" role="radio"
+                    [attr.aria-checked]="selected()?.durationMinutes === o.durationMinutes"
+                    [class.chosen]="selected()?.durationMinutes === o.durationMinutes"
+                    [attr.data-duration]="o.durationMinutes" (click)="choose(o.durationMinutes)">
+                    <span class="d">{{ duration(o.durationMinutes) }}</span>
+                    <span class="p">{{ o.amount | number: '1.2-2' }} {{ q.currency }}</span>
+                    <span class="e small muted">do {{ o.newEndAt | date: 'HH:mm' }}</span>
+                  </button>
+                }
+              </div>
+            }
+          </fieldset>
+        }
+
+        @if (selected(); as o) {
+          <div class="total" data-testid="total">
+            <span>Za plaćanje</span>
+            <strong data-testid="amount">{{ o.amount | number: '1.2-2' }} {{ quote()?.currency }}</strong>
+          </div>
+        }
+
+        @if (notice()) {
+          <p class="notice-msg" role="status" data-testid="notice">{{ notice() }}</p>
+        }
+        @if (error()) {
+          <p class="form-error" role="alert" data-testid="error">{{ error() }}</p>
+        }
+        @if (continueUrl(); as url) {
+          <a class="button full form-actions" [href]="url" (click)="continueNow($event)" data-testid="continue-pay">
+            Nastavi plaćanje
+          </a>
+        } @else {
+          <button type="button" class="button full form-actions" [disabled]="!canPay()" (click)="pay()"
+            [attr.aria-busy]="state() === 'paying'" data-testid="pay">
+            @if (state() === 'paying') {
+              Povezivanje sa plaćanjem…
+            } @else if (selected(); as o) {
+              Plati {{ o.amount | number: '1.2-2' }} {{ quote()?.currency }}
+            } @else {
+              Plati
+            }
+          </button>
+        }
+      </section>
+    }
+  }
+</main>

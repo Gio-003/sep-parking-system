@@ -21,10 +21,14 @@
               <span class="plate">{{ r.session.registration }}</span>
               <span class="muted">{{ r.session.zoneCode }} · {{ r.session.zoneName }}</span>
             </div>
-            <div class="countdown" [class.soon]="expiringSoon(r)">
-              <span class="small muted">Preostalo</span>
-              <strong data-testid="remaining">{{ remaining(r) }}</strong>
-            </div>
+            @if (r.session.status === 'GRACE') {
+              <span class="badge warning" data-testid="grace">Produženje u obradi</span>
+            } @else {
+              <div class="countdown" [class.soon]="expiringSoon(r)">
+                <span class="small muted">Preostalo</span>
+                <strong data-testid="remaining">{{ remaining(r) }}</strong>
+              </div>
+            }
           </header>
           <dl class="summary">
             <div>
@@ -40,9 +44,11 @@
               <dd>{{ r.session.amountPaid | number: '1.2-2' }} {{ r.session.currency }}</dd>
             </div>
           </dl>
-          <p class="small muted extend">
+          <p class="extend">
             @if (r.session.canExtend) {
-              Pravila zone dozvoljavaju produženje. ·
+              <a class="button small" [routerLink]="['/sesije', r.session.id, 'produzenje']" data-testid="extend">
+                Produži
+              </a>
             }
             <a [routerLink]="['/sesije', r.session.id]">Detalji i plaćanje</a>
           </p>

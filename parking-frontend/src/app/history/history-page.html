@@ -38,8 +38,9 @@
                   <td>{{ s.endAt | date: 'd. M. y. HH:mm' }}</td>
                   <td class="num">{{ s.amountPaid | number: '1.2-2' }} {{ s.currency }}</td>
                   <td>
-                    <span class="badge" [class.success]="s.status === 'ACTIVE'" [class.neutral]="s.status !== 'ACTIVE'">
-                      {{ s.status === 'ACTIVE' ? 'Aktivno' : 'Isteklo' }}
+                    <span class="badge" [class.success]="s.status === 'ACTIVE'"
+                      [class.warning]="s.status === 'GRACE'" [class.neutral]="s.status === 'EXPIRED'">
+                      {{ s.status === 'ACTIVE' ? 'Aktivno' : s.status === 'GRACE' ? 'Produženje u obradi' : 'Isteklo' }}
                     </span>
                   </td>
                 </tr>
