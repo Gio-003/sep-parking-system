@@ -20,6 +20,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.equalTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
+import static com.github.tomakehurst.wiremock.client.WireMock.post;
+import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -128,18 +130,25 @@ class PluginStatusReconcilerTest {
     }
 
     @Test
-    void refundPendingDobijaRefundedOdPlugina() {
+    void refundPendingPonovoSaljeRefundPluginu() {
         PspTransaction t = fixture.redirected(parking, "ORD-R");
         t.setStatus(TransactionStatus.SUCCESS);
         t.setGlobalTransactionId("9d2e5f1a-0c1b-4a7e-8f3d-2b1c0a9e8d7f");
         t.setAcquirerTimestamp(Instant.parse("2026-12-06T10:01:05.123456Z"));
         t.setStatus(TransactionStatus.REFUND_PENDING);
         fixture.save(t);
-        stubStatus(t, "REFUNDED");
+        stubStatus(t, "SUCCESS");
+        SERVER.stubFor(post(urlEqualTo("/card/api/payments/" + t.getPspTransactionId() + "/refund"))
+                .willReturn(aResponse().withStatus(200).withHeader("Content-Type", "application/json")
+                        .withBody("""
+                                {"pspTransactionId":"%s","status":"REFUNDED","paymentId":"%s",
+                                 "globalTransactionId":"9d2e5f1a-0c1b-4a7e-8f3d-2b1c0a9e8d7f",
+                                 "acquirerTimestamp":"2026-12-06T10:01:05.123456Z"}
+                                """.formatted(t.getPspTransactionId(), PAYMENT_ID))));
 
         reconciler.run();
 
         assertThat(fixture.reload(t).getStatus()).isEqualTo(TransactionStatus.REFUNDED);
-        SERVER.verify(1, getRequestedFor(urlEqualTo("/card/api/payments/" + t.getPspTransactionId())));
+        SERVER.verify(1, postRequestedFor(urlEqualTo("/card/api/payments/" + t.getPspTransactionId() + "/refund")));
     }
 }

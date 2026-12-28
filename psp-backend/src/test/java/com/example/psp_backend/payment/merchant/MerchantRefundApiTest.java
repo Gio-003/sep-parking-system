@@ -4,6 +4,7 @@ import com.example.psp_backend.common.util.ApiKeyGenerator;
 import com.example.psp_backend.model.Client;
 import com.example.psp_backend.payment.support.PaymentFixture;
 import com.example.psp_backend.payment.support.PluginWireMock;
+import com.example.psp_backend.payment.transaction.PluginStatusReconciler;
 import com.example.psp_backend.payment.transaction.PluginStatusReport;
 import com.example.psp_backend.payment.transaction.PspTransaction;
 import com.example.psp_backend.payment.transaction.TransactionEvent;
@@ -61,6 +62,8 @@ class MerchantRefundApiTest {
     private TransactionEventRepository events;
     @Autowired
     private WebhookDeliveryRepository deliveries;
+    @Autowired
+    private PluginStatusReconciler reconciler;
 
     private Client parking;
 
@@ -113,6 +116,24 @@ class MerchantRefundApiTest {
 
         assertThat(fixture.reload(t).getStatus()).isEqualTo(TransactionStatus.REFUND_PENDING);
         SERVER.verify(2, postRequestedFor(urlEqualTo("/card/api/payments/" + t.getPspTransactionId() + "/refund")));
+    }
+
+    @Test
+    void pluginDolePaGoreReconcilerZavrsavaRefundaciju() throws Exception {
+        PspTransaction t = paid("ORD-5");
+        SERVER.stubFor(post(urlEqualTo("/card/api/payments/" + t.getPspTransactionId() + "/refund"))
+                .willReturn(aResponse().withStatus(500)));
+
+        refund("MRC-parking", API_KEY, t).andExpect(status().isAccepted())
+                .andExpect(jsonPath("$.status").value("REFUND_PENDING"));
+        assertThat(fixture.reload(t).getStatus()).isEqualTo(TransactionStatus.REFUND_PENDING);
+
+        SERVER.resetAll();
+        stubRefund(t, 200, "REFUNDED");
+        reconciler.run();
+
+        assertThat(fixture.reload(t).getStatus()).isEqualTo(TransactionStatus.REFUNDED);
+        SERVER.verify(1, postRequestedFor(urlEqualTo("/card/api/payments/" + t.getPspTransactionId() + "/refund")));
     }
 
     @Test
