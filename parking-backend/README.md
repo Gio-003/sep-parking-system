@@ -100,7 +100,7 @@ Seed (`ZoneSeeder`, proverava ga `ZoneRulesValidator`):
 8. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`. Ako produženje još čeka plaćanje, sesija ide u `GRACE`.
 9. **Kasna potvrda** (`parking.extensions.late-confirm-after`, podrazumevano `20m`): SUCCESS produženja posle isteka, a u ovom roku od pokretanja, i dalje se primenjuje od starog `endAt`. Posle roka PENDING se pita kod PSP-a i zatvara; kasni SUCCESS ide u refundaciju. Za demo: `parking.extensions.late-confirm-after=2m`.
 10. **Obaveštenje o isteku** (`session_expiry_notice`): aktivacija sesije zakazuje jedan `PENDING` red za taj `endAt`, sa `scheduledAt` = kraj minus `notifyBeforeMinutes` (podrazumevano 5). Produženje otkazuje stari `PENDING` i zakazuje red za novi kraj; `SENT` ostaje. `GRACE` i `EXPIRED` otkazuju `PENDING`. Jedinstvenost je `(session_id, end_at)`.
-    Slanje (`ExpiryNoticeDispatcher`, na 15 s): `SELECT … FOR UPDATE SKIP LOCKED` i zakup (`locked_until` / `locked_by`). Pre slanja sesija mora biti `ACTIVE`, `endAt` isti kao na redu i `now < endAt`; inače `CANCELLED` bez mejla. Posle SMTP-a `SENT` samo ako red i dalje drži ova instanca. SMTP nedostupan: red ostaje `PENDING` i ponavlja se; posle `endAt` se ne šalje. Mejl sadrži vozilo, zonu, vreme isteka i link na `/sesije/{id}` bez tokena; link za produženje samo kad `canExtend`.
+    Slanje (`ExpiryNoticeDispatcher`, na 15 s): `SELECT … FOR UPDATE SKIP LOCKED` i zakup (`locked_until` / `locked_by`). Pre slanja sesija mora biti `ACTIVE`, `endAt` isti kao na redu i `now < endAt`; inače `CANCELLED` bez mejla. Posle SMTP-a `SENT` samo ako red i dalje drži ova instanca. SMTP nedostupan: red ostaje `PENDING` i ponavlja se; posle `endAt` se ne šalje. Isporuka je **bar jednom**: pad posle slanja, a pre upisa `SENT`, posle isteka zakupa šalje mejl ponovo. Mejl sadrži vozilo, zonu, vreme isteka i link na `/sesije/{id}` bez tokena; link za produženje samo kad `canExtend`.
 
 Svaka promena statusa porudžbine upisuje `OrderEvent`, a svaka promena sesije `SessionStatusHistory` (ko, kada, iz kog u koji status i zašto). Slanje obaveštenja koristi `SKIP LOCKED` i zakup, pa dve instance ne šalju isti red. Ostali pozadinski poslovi su za jednu instancu; za više instanci (KO) treba ShedLock.
 
@@ -126,6 +126,7 @@ Pokriveno je ono što utiče na novac i sesiju; trivijalna validacija i Spring/J
 | `ExpiryNoticeApiTest` | zakazivanje obaveštenja pri aktivaciji, pomeranje posle produženja, otkazivanje u GRACE/EXPIRED, jedinstvenost `(session, endAt)` |
 | `ExpiryNoticeMailTest` (GreenMail) | slanje u pravom trenutku i sadržaj, nema duplog slanja, dve instance, SMTP dole pa gore, posle kraja se ne šalje |
 | `ExpiryNoticeSendRaceTest` | produženje tokom slanja ne prepisuje otkazani red u `SENT` |
+| `ExpiryNoticeClaimPostgresTest` (Testcontainers) | dve instance, 40 dospelih obaveštenja, svako poslato tačno jednom; `SKIP LOCKED` ne čeka zaključan red |
 | `ConcurrentPaymentPostgresTest` (Testcontainers) | istovremeni dupli klik: jedna porudžbina; isti webhook istovremeno i istovremene uplate za isto vozilo: jedna sesija |
 
 Testcontainers traže Docker i bez njega se preskaču.
