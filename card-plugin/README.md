@@ -31,6 +31,7 @@ Tajne se čitaju iz `card-plugin/.env`, koji se ne commituje (šablon [.env.exam
 | --- | --- | --- | --- |
 | `POST /card/api/payments` | 8083 | PSP Core: init | `X-Internal-Token` |
 | `GET /card/api/payments/{pspTransactionId}` | 8083 | PSP Core: status | `X-Internal-Token` |
+| `POST /card/api/payments/{pspTransactionId}/refund` | 8083 | PSP Core: refundacija | `X-Internal-Token` |
 | `GET /card/return?paymentId=` | 8083 | browser kupca | nema; status iz URL-a se ignoriše |
 | `POST /card/callbacks/bank` | 9083 | banka: callback | mTLS, CN `acquirer-bank`; status se i dalje potvrđuje upitom banci |
 
@@ -45,9 +46,11 @@ Tajne se čitaju iz `card-plugin/.env`, koji se ne commituje (šablon [.env.exam
 1. **Init**: upiše red sa novim STAN-om (sekvenca `card_stan_seq`, 6 cifara) i `pspTimestamp`-om, commituje ga, pa zove `POST /bank/api/payment-requests`. Ponovljen init sa istim `pspTransactionId` šalje banci isti STAN i `pspTimestamp`, pa banka vraća istu formu.
 2. **Ishod**: callback banke, povratak kupca, upit Core-a i reconciler samo pokreću proveru `GET /bank/api/transactions`. Status se upisuje atomskim UPDATE-om (`INITIATED`/`PENDING` → završni), pa ga od istovremenih poziva upiše samo jedan, i samo on javlja Core-u. Odgovor banke mora da se poklopi po PAYMENT_ID-u, iznosu i valuti.
 3. **Javljanje Core-u**: `POST {core}/api/internal/transactions/{id}/status`, u pozadini, 3 pokušaja (1 s, 2 s). 2xx, 409 i 404 su definitivni (`core_notify_result`). Na povratku kupca jedan pokušaj ide sinhrono, pre preusmerenja.
-4. **Reconciler** (`card.reconciler.*`, na 30 s): plaćanja bez ishoda posle isteka forme + 2 min, init-i bez odgovora banke posle 17 min (ako ih banka ne zna, idu u `ERROR`), i statusi koje Core nije potvrdio posle 1 min. Za više instanci (KO) treba ShedLock.
+4. **Reconciler** (`card.reconciler.*`, na 30 s): plaćanja bez ishoda posle isteka forme + 2 min, init-i bez odgovora banke posle 17 min (ako ih banka ne zna, idu u `ERROR`), refundacije u `REFUND_PENDING`, i statusi koje Core nije potvrdio posle 1 min. Za više instanci (KO) treba ShedLock.
 
-Statusi: `INITIATED`, `PENDING`, `SUCCESS` (banka `RESERVED`), `FAILED` (`DECLINED`), `ERROR`, `EXPIRED`.
+5. **Refundacija**: `POST /card/api/payments/{id}/refund` samo za `SUCCESS`. Plugin zove `POST /bank/api/refunds` na 9082. Banka potvrdi → `200 REFUNDED` i javljanje Core-u. Banka nedostupna → `202 REFUND_PENDING`; reconciler ponavlja i kasnije javlja `REFUNDED`. Bankin `REFUNDED` se mapira eksplicitno i ne sme da se vrati u `SUCCESS` ni u `ERROR`.
+
+Statusi: `INITIATED`, `PENDING`, `SUCCESS` (banka `RESERVED`), `FAILED` (`DECLINED`), `ERROR`, `EXPIRED`, `REFUND_PENDING`, `REFUNDED` (banka `REFUNDED`).
 
 ## Testovi
 

@@ -24,6 +24,7 @@ Ovo je predlog studenta 2. Tačke koje student 1 treba da potvrdi su na kraju, u
 | --- | --- | --- |
 | `POST /card/api/payments` | PSP Core | (a) init plaćanja |
 | `GET /card/api/payments/{pspTransactionId}` | PSP Core | status kod plugina (kad Core ne dobije (b)) |
+| `POST /card/api/payments/{pspTransactionId}/refund` | PSP Core | refundacija `SUCCESS` plaćanja |
 | `POST /card/callbacks/bank` | acquirer-bank | callback banke (`bank.psp.callback-url`); samo na mTLS portu 9083 |
 | `GET /card/return` | browser kupca | (c) povratak posle forme banke (`bank.psp.return-url`) |
 | `POST {coreUrl}/api/internal/transactions/{pspTransactionId}/status` | card-plugin | (b) javljanje statusa Core-u |
@@ -107,6 +108,7 @@ Mapiranje statusa banke na status za Core:
 | `DECLINED` | `FAILED` |
 | `ERROR` | `ERROR` |
 | `EXPIRED` | `EXPIRED` |
+| `REFUNDED` | `REFUNDED` |
 | `PENDING` | ne šalje se |
 
 `globalTransactionId` i `acquirerTimestamp` postoje samo kad banka ima ishod (za `EXPIRED` su `null`).
@@ -125,9 +127,20 @@ Mapiranje statusa banke na status za Core:
 
 Na 5xx ili timeout plugin ponavlja: 3 pokušaja, pauze 1 s pa 2 s. Posle toga Core sam pita plugin. Radi to za transakcije koje su u `REDIRECTED` duže od 20 min (`psp.transactions.redirected-check-after`), svaku najviše jednom u 5 min:
 
-`GET /card/api/payments/{pspTransactionId}` → `200 {pspTransactionId, status, paymentId, globalTransactionId, acquirerTimestamp}`, ili `404`. `status` je `INITIATED` (banka nije odgovorila na init), `PENDING`, `SUCCESS`, `FAILED`, `ERROR` ili `EXPIRED`. Ako plugin još nema ishod, pre odgovora pita banku; ako banka ne odgovori, vraća trenutni status.
+`GET /card/api/payments/{pspTransactionId}` → `200 {pspTransactionId, status, paymentId, globalTransactionId, acquirerTimestamp}`, ili `404`. `status` je `INITIATED` (banka nije odgovorila na init), `PENDING`, `SUCCESS`, `FAILED`, `ERROR`, `EXPIRED`, `REFUND_PENDING` ili `REFUNDED`. Ako plugin još nema ishod, ili je `SUCCESS`/`REFUND_PENDING`, pre odgovora pita banku; ako banka ne odgovori, vraća trenutni status. Bankin `REFUNDED` se upisuje kao `REFUNDED` i ne sme da se vrati u `SUCCESS` ni u `ERROR`.
 
-Ako ni (b) ni ovaj upit ne uspeju, plugin ima reconciler (na 30 s): pita banku za plaćanja bez ishoda posle isteka forme + 2 min (init bez odgovora banke posle 17 min; ako banka za njega ne zna, ide u `ERROR`) i ponovo šalje Core-u statuse koje Core nije potvrdio.
+### Refundacija: Core → plugin
+
+`POST /card/api/payments/{pspTransactionId}/refund`, zaglavlje `X-Internal-Token`. Idempotentno po `pspTransactionId`. Samo `SUCCESS` (ili već započeta refundacija); ostalo `409`. Plugin zove banku `POST /bank/api/refunds` na 9082.
+
+| Odgovor | Kada |
+| --- | --- |
+| `200` `{status: REFUNDED, ...}` | banka je otpustila rezervaciju (i za ponovljen zahtev) |
+| `202` `{status: REFUND_PENDING, ...}` | banka nije dostupna; reconciler ponavlja i kasnije javlja `REFUNDED` Core-u |
+| `409` | plaćanje nije `SUCCESS` |
+| `404` | nepoznat `pspTransactionId` |
+
+Ako ni (b) ni ovaj upit ne uspeju, plugin ima reconciler (na 30 s): pita banku za plaćanja bez ishoda posle isteka forme + 2 min (init bez odgovora banke posle 17 min; ako banka za njega ne zna, ide u `ERROR`), ponavlja `REFUND_PENDING` refundacije i ponovo šalje Core-u statuse koje Core nije potvrdio. `REFUND_PENDING` se Core-u ne šalje.
 
 ## (c) Povratak kupca posle forme banke
 

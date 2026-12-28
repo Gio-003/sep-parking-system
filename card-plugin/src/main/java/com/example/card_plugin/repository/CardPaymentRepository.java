@@ -144,10 +144,54 @@ public interface CardPaymentRepository extends JpaRepository<CardPayment, Long> 
     @Query("""
             SELECT p FROM CardPayment p
              WHERE p.status NOT IN (com.example.card_plugin.model.CardPaymentStatus.INITIATED,
-                                    com.example.card_plugin.model.CardPaymentStatus.PENDING)
+                                    com.example.card_plugin.model.CardPaymentStatus.PENDING,
+                                    com.example.card_plugin.model.CardPaymentStatus.REFUND_PENDING)
                AND p.coreNotifiedAt IS NULL
                AND p.updatedAt < :before
              ORDER BY p.id
             """)
     List<CardPayment> findUndelivered(@Param("before") Instant before, Pageable page);
+
+    /** Reconciler: refundacije koje banka još nije potvrdila. */
+    @Query("""
+            SELECT p FROM CardPayment p
+             WHERE p.status = com.example.card_plugin.model.CardPaymentStatus.REFUND_PENDING
+             ORDER BY p.id
+            """)
+    List<CardPayment> findRefundPending(Pageable page);
+
+    /**
+     * SUCCESS → REFUND_PENDING kad banka nije dostupna. Ponovljen poziv na već REFUND_PENDING
+     * vraća 0 i red ostaje za reconciler.
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE CardPayment p
+               SET p.status = com.example.card_plugin.model.CardPaymentStatus.REFUND_PENDING,
+                   p.updatedAt = :now,
+                   p.version = p.version + 1
+             WHERE p.id = :id
+               AND p.status = com.example.card_plugin.model.CardPaymentStatus.SUCCESS
+            """)
+    int markRefundPending(@Param("id") Long id, @Param("now") Instant now);
+
+    /**
+     * SUCCESS ili REFUND_PENDING → REFUNDED. {@code coreNotifiedAt} se briše da Core dobije
+     * REFUNDED i ako je SUCCESS već bio isporučen. Završni REFUNDED se ne prepisuje.
+     */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE CardPayment p
+               SET p.status = com.example.card_plugin.model.CardPaymentStatus.REFUNDED,
+                   p.coreNotifiedAt = NULL,
+                   p.coreNotifyResult = NULL,
+                   p.updatedAt = :now,
+                   p.version = p.version + 1
+             WHERE p.id = :id
+               AND p.status IN (com.example.card_plugin.model.CardPaymentStatus.SUCCESS,
+                                com.example.card_plugin.model.CardPaymentStatus.REFUND_PENDING)
+            """)
+    int markRefunded(@Param("id") Long id, @Param("now") Instant now);
 }

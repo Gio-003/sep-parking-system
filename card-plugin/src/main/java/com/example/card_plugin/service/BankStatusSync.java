@@ -68,12 +68,14 @@ public class BankStatusSync {
 
     /**
      * Pita banku i, ako banka ima ishod, upisuje ga; samo pozivalac koji ga je upisao javlja Core-u.
-     * Već završeno plaćanje se ne proverava ponovo.
+     * FAILED/ERROR/EXPIRED/REFUNDED se ne proveravaju ponovo. SUCCESS i REFUND_PENDING se pitaju
+     * zbog refundacije: bankin {@code REFUNDED} prelazi u REFUNDED, a RESERVED/ERROR ne vraćaju
+     * refundirano ni uspešno plaćanje unazad.
      *
      * @throws com.example.card_plugin.service.bank.BankUnavailableException ako banka ne odgovori
      */
     public SyncResult sync(CardPayment payment, Notify notify) {
-        if (payment.getStatus().isFinal()) {
+        if (payment.getStatus().isFinal() && !payment.getStatus().watchesRefund()) {
             return new SyncResult(payment, Outcome.ALREADY_FINAL);
         }
         Optional<BankTransactionStatus> bankStatus = bankClient.getTransactionStatus(
@@ -87,10 +89,33 @@ public class BankStatusSync {
             return new SyncResult(payment, Outcome.MISMATCH);
         }
         CardPaymentStatus status = s.status().toCardStatus();
+        if (payment.getStatus().watchesRefund()) {
+            if (status == CardPaymentStatus.REFUNDED) {
+                return applyRefunded(payment, notify);
+            }
+            // RESERVED ostaje SUCCESS; ERROR/DECLINED posle SUCCESS se ne upisuju
+            return new SyncResult(payment, Outcome.ALREADY_FINAL);
+        }
         if (!status.isFinal()) {
             return new SyncResult(payment, Outcome.BANK_PENDING);
         }
         return apply(payment, status, s, notify);
+    }
+
+    /** SUCCESS/REFUND_PENDING → REFUNDED i javljanje Core-u. */
+    public SyncResult applyRefunded(CardPayment payment, Notify notify) {
+        int updated = repository.markRefunded(payment.getId(), clock.instant());
+        CardPayment current = repository.findById(payment.getId()).orElseThrow();
+        if (updated == 1) {
+            log.info("Plaćanje {}: REFUNDED (banka REFUNDED)", current.getPspTransactionId());
+            if (notify == Notify.SYNC_FIRST && coreNotifier.deliver(current.getId(), 1)) {
+                current = repository.findById(payment.getId()).orElseThrow();
+            } else {
+                coreNotifier.notifyAsync(current.getId());
+            }
+            return new SyncResult(current, Outcome.APPLIED);
+        }
+        return new SyncResult(current, Outcome.ALREADY_FINAL);
     }
 
     /**

@@ -8,9 +8,13 @@ public enum BankPaymentStatus {
     RESERVED,
     DECLINED,
     ERROR,
-    EXPIRED;
+    EXPIRED,
+    REFUNDED;
 
-    /** Status za Core: RESERVED→SUCCESS, DECLINED→FAILED, ERROR→ERROR, EXPIRED→EXPIRED. */
+    /**
+     * Status za Core: RESERVED→SUCCESS, DECLINED→FAILED, ERROR→ERROR, EXPIRED→EXPIRED,
+     * REFUNDED→REFUNDED. {@code REFUNDED} se nikad ne mapira na SUCCESS ni na ERROR.
+     */
     public CardPaymentStatus toCardStatus() {
         return switch (this) {
             case PENDING -> CardPaymentStatus.PENDING;
@@ -18,6 +22,7 @@ public enum BankPaymentStatus {
             case DECLINED -> CardPaymentStatus.FAILED;
             case ERROR -> CardPaymentStatus.ERROR;
             case EXPIRED -> CardPaymentStatus.EXPIRED;
+            case REFUNDED -> CardPaymentStatus.REFUNDED;
         };
     }
 }

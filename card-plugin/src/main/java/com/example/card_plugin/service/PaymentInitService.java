@@ -62,7 +62,7 @@ public class PaymentInitService {
         if (!created) {
             requireSameRequest(payment, request);
         }
-        if (payment.getStatus().isFinal()) {
+        if (payment.getStatus().isClosedForInit()) {
             throw new CardPluginException(HttpStatus.CONFLICT,
                     "Plaćanje je već završeno sa statusom " + payment.getStatus());
         }

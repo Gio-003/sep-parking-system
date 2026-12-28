@@ -60,7 +60,7 @@ class BankCallbackApiTest extends ApiTestBase {
     }
 
     @ParameterizedTest
-    @CsvSource({"RESERVED,SUCCESS", "DECLINED,FAILED", "ERROR,ERROR", "EXPIRED,EXPIRED"})
+    @CsvSource({"RESERVED,SUCCESS", "DECLINED,FAILED", "ERROR,ERROR", "EXPIRED,EXPIRED", "REFUNDED,REFUNDED"})
     void mapiranjeStatusaBankeNaStatusZaCore(String bankStatus, CardPaymentStatus expected) throws Exception {
         CardPayment p = initPending("100.00");
         stubBankStatus(p, bankStatus);
@@ -100,7 +100,7 @@ class BankCallbackApiTest extends ApiTestBase {
     }
 
     @Test
-    void ponovljenCallbackPosleZavrsnogStatusaNistaNeRadi() throws Exception {
+    void ponovljenCallbackPosleSuccessPitaBankuAliNeVracaIshod() throws Exception {
         CardPayment p = initPending("250.00");
         stubBankStatus(p, "RESERVED");
         stubCoreAccepts();
@@ -110,7 +110,8 @@ class BankCallbackApiTest extends ApiTestBase {
         callback(p, "DECLINED").andExpect(status().isOk());
 
         assertThat(reload(p).getStatus()).isEqualTo(CardPaymentStatus.SUCCESS);
-        WireMockServers.BANK.verify(1, getRequestedFor(urlPathEqualTo(BANK_STATUS_PATH)));
+        // SUCCESS se i dalje pita zbog refundacije; RESERVED/DECLINED ne menjaju SUCCESS
+        WireMockServers.BANK.verify(3, getRequestedFor(urlPathEqualTo(BANK_STATUS_PATH)));
         singleCoreCall(p);
     }
 

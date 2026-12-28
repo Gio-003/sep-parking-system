@@ -8,6 +8,7 @@ import com.example.card_plugin.model.CardPayment;
 import com.example.card_plugin.repository.CardPaymentRepository;
 import com.example.card_plugin.service.BankStatusSync;
 import com.example.card_plugin.service.PaymentInitService;
+import com.example.card_plugin.service.RefundService;
 import com.example.card_plugin.service.bank.BankUnavailableException;
 import jakarta.validation.Valid;
 import lombok.extern.slf4j.Slf4j;
@@ -31,12 +32,14 @@ public class PaymentController {
     private final PaymentInitService initService;
     private final CardPaymentRepository repository;
     private final BankStatusSync statusSync;
+    private final RefundService refundService;
 
     public PaymentController(PaymentInitService initService, CardPaymentRepository repository,
-                             BankStatusSync statusSync) {
+                             BankStatusSync statusSync, RefundService refundService) {
         this.initService = initService;
         this.repository = repository;
         this.statusSync = statusSync;
+        this.refundService = refundService;
     }
 
     /** (a) Init: 201 za novu formu, 200 za ponovljen init sa istim pspTransactionId. */
@@ -55,7 +58,7 @@ public class PaymentController {
     public PaymentStatusResponse status(@PathVariable UUID pspTransactionId) {
         CardPayment payment = repository.findByPspTransactionId(pspTransactionId)
                 .orElseThrow(() -> new CardPluginException(HttpStatus.NOT_FOUND, "Plaćanje nije pronađeno"));
-        if (!payment.getStatus().isFinal()) {
+        if (!payment.getStatus().isFinal() || payment.getStatus().watchesRefund()) {
             try {
                 payment = statusSync.sync(payment).payment();
             } catch (BankUnavailableException e) {
@@ -63,5 +66,15 @@ public class PaymentController {
             }
         }
         return PaymentStatusResponse.from(payment);
+    }
+
+    /**
+     * Refundacija SUCCESS plaćanja. Ponovljen poziv sa istim {@code pspTransactionId} vraća isti ishod.
+     * 200 REFUNDED kad banka potvrdi; 202 REFUND_PENDING kad banka nije dostupna.
+     */
+    @PostMapping("/{pspTransactionId}/refund")
+    public ResponseEntity<PaymentStatusResponse> refund(@PathVariable UUID pspTransactionId) {
+        RefundService.RefundResult result = refundService.refund(pspTransactionId);
+        return ResponseEntity.status(result.httpStatus()).body(result.body());
     }
 }

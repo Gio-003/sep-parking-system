@@ -31,14 +31,16 @@ public class Reconciler {
 
     private final CardPaymentRepository repository;
     private final BankStatusSync statusSync;
+    private final RefundService refundService;
     private final CoreNotifier coreNotifier;
     private final ReconcilerProperties properties;
     private final Clock clock;
 
-    public Reconciler(CardPaymentRepository repository, BankStatusSync statusSync, CoreNotifier coreNotifier,
-                      ReconcilerProperties properties, Clock clock) {
+    public Reconciler(CardPaymentRepository repository, BankStatusSync statusSync, RefundService refundService,
+                      CoreNotifier coreNotifier, ReconcilerProperties properties, Clock clock) {
         this.repository = repository;
         this.statusSync = statusSync;
+        this.refundService = refundService;
         this.coreNotifier = coreNotifier;
         this.properties = properties;
         this.clock = clock;
@@ -60,6 +62,13 @@ public class Reconciler {
             }
         }
 
+        List<CardPayment> refunds = repository.findRefundPending(batch);
+        for (CardPayment payment : refunds) {
+            if (refundService.retry(payment)) {
+                resolved++;
+            }
+        }
+
         List<CardPayment> undelivered = repository.findUndelivered(now.minus(properties.notifyGrace()), batch);
         int resent = 0;
         for (CardPayment payment : undelivered) {
@@ -68,11 +77,11 @@ public class Reconciler {
             }
         }
 
-        if (!stale.isEmpty() || !undelivered.isEmpty()) {
-            log.info("Reconciler: provereno {}, razrešeno {}, Core-u isporučeno {} od {}",
-                    stale.size(), resolved, resent, undelivered.size());
+        if (!stale.isEmpty() || !refunds.isEmpty() || !undelivered.isEmpty()) {
+            log.info("Reconciler: provereno {}, refundacija {}, razrešeno {}, Core-u isporučeno {} od {}",
+                    stale.size(), refunds.size(), resolved, resent, undelivered.size());
         }
-        return new Report(stale.size(), resolved, resent);
+        return new Report(stale.size() + refunds.size(), resolved, resent);
     }
 
     private boolean resolve(CardPayment payment) {
