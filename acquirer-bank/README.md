@@ -119,7 +119,7 @@ JSON polja su camelCase. Mapiranje na nazive iz specifikacije:
 | `globalTransactionId` | `GLOBAL_TRANSACTION_ID` (UUID) |
 | `acquirerTimestamp` | `ACQUIRER_TIMESTAMP` |
 
-Statusi (`status`): `PENDING`, `RESERVED` (uspeh), `DECLINED`, `ERROR`, `EXPIRED`.
+Statusi (`status`): `PENDING`, `RESERVED` (uspeh), `DECLINED`, `ERROR`, `EXPIRED`, `REFUNDED`.
 
 ### 1. `POST /bank/api/payment-requests` (card-plugin → banka)
 
@@ -167,13 +167,17 @@ Iznos se ne šalje, banka ga čita iz svoje baze.
 
 | Stanje u banci | `status` |
 | --- | --- |
-| postoji ishod (`bank_transaction`) | `RESERVED` / `DECLINED` / `ERROR` |
+| postoji ishod (`bank_transaction`) | `RESERVED` / `DECLINED` / `ERROR` / `REFUNDED` |
 | forma neiskorišćena, rok nije prošao | `PENDING` |
 | forma neiskorišćena, rok prošao | `EXPIRED` |
 | pokušaj iskorišćen, ishoda nema, prošlo je < `bank.payment.processing-timeout` (2 min) | `PENDING` |
 | pokušaj iskorišćen, ishoda nema, prošlo je ≥ 2 min | `ERROR` (obrada je pukla) |
 
 `pspTimestamp` se skraćuje na mikrosekunde (preciznost Postgres-a), i pri upisu i pri upitu.
+
+### 5. `POST /bank/api/refunds` (card-plugin → banka, mTLS port 9082, CN `card-plugin`)
+
+Otpušta rezervaciju uspešnog plaćanja. Telo: `globalTransactionId`, ili `merchantId` + `stan` + `pspTimestamp` (oba ključa moraju pokazivati na isti red). Samo status `RESERVED` se refundira: atomski `RESERVED → REFUNDED` i `reserved_amount -= amount_rsd`. `DECLINED` i `ERROR` dobijaju `409`. Ponovljen zahtev vraća isti `200` `{paymentId, merchantId, stan, pspTimestamp, globalTransactionId, amount, currency, status: REFUNDED}` i rezervaciju ne menja drugi put. Nepoznata transakcija: `404`. Na portu 8082 putanja ne postoji (`404`).
 
 ### Iznos u `bank_transaction`
 
@@ -198,7 +202,7 @@ Putanje card-plugin-a su opisane u [docs/card-plugin-api.md](../docs/card-plugin
 ## Testovi
 
 - **H2** (bez baze i Dockera): jedinični testovi (Luhn, `MM/YY`, kriptografija) i API testovi `PaymentRequestApiTest` i `PaymentFormApiTest` (MockMvc, pomerljiv sat, mock callback-a).
-- **PostgreSQL preko Testcontainers-a** (potreban pokrenut Docker): `AccountReservationTest` i `CardPaymentPostgresTest` (paralelni POST-ovi na istu formu, nedovoljna sredstva, paralelna plaćanja sa istog računa). **Bez Dockera se ovi testovi preskaču, ne padaju.**
+- **PostgreSQL preko Testcontainers-a** (potreban pokrenut Docker): `AccountReservationTest`, `CardPaymentPostgresTest` (paralelni POST-ovi na istu formu, nedovoljna sredstva, paralelna plaćanja sa istog računa) i `RefundPostgresTest` (dva paralelna refund zahteva smanjuju rezervaciju jednom). **Bez Dockera se ovi testovi preskaču, ne padaju.**
 - **mTLS** (bez Dockera i bez fajlova sa diska): `TestPki` pravi sertifikate u memoriji (BouncyCastle). `BankMtlsTest` podiže pravi Tomcat sa oba porta. Proverava da prolazi samo sertifikat plugina, a da se odbijaju poziv bez sertifikata, sertifikat drugog CA-a, sertifikat našeg CA-a za ime van `nameConstraints`, nedozvoljen CN i putanje na pogrešnom portu (i sa `/../`). `PspCallbackClientMtlsTest` (WireMock sa HTTPS-om i obaveznim klijentskim sertifikatom) i `CaNameConstraintsTest` pokrivaju callback i proveru imena.
 
 ## Plaćanje IPS QR kodom i mobilna aplikacija

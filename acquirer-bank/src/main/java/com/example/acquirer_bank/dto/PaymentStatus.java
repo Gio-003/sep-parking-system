@@ -11,5 +11,7 @@ public enum PaymentStatus {
     /** Tehnička greška u banci; ishod nije uspeh. */
     ERROR,
     /** Kupac nije platio pre isteka forme. */
-    EXPIRED
+    EXPIRED,
+    /** Uspešno plaćanje je refundirano; rezervacija je otpuštena. */
+    REFUNDED
 }

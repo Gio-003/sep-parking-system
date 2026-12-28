@@ -93,6 +93,25 @@ class BankMtlsTest {
     }
 
     @Test
+    void refundsAreNotAvailableOnFormPort() throws Exception {
+        HttpResponse<String> response = send(formPort, "POST", "/bank/api/refunds",
+                "{\"globalTransactionId\":\"" + java.util.UUID.randomUUID() + "\"}", PKI.plugin());
+
+        assertThat(response.statusCode()).isEqualTo(404);
+    }
+
+    @Test
+    void refundsOnMtlsPortRequirePluginCertificate() throws Exception {
+        HttpResponse<String> withPlugin = send(mtlsConnector.port(), "POST", "/bank/api/refunds",
+                "{\"globalTransactionId\":\"" + java.util.UUID.randomUUID() + "\"}", PKI.plugin());
+        assertThat(withPlugin.statusCode()).isEqualTo(404);
+
+        HttpResponse<String> withBankCert = send(mtlsConnector.port(), "POST", "/bank/api/refunds",
+                "{\"globalTransactionId\":\"" + java.util.UUID.randomUUID() + "\"}", PKI.bank());
+        assertThat(withBankCert.statusCode()).isEqualTo(403);
+    }
+
+    @Test
     void apiIsNotAvailableOnFormPort() throws Exception {
         HttpResponse<String> response = send(formPort, "GET",
                 "/bank/api/transactions?merchantId=BANK-MRC-PARKING-01&stan=1&pspTimestamp=2026-01-01T00:00:00Z",

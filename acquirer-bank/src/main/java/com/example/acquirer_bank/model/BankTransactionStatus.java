@@ -6,5 +6,7 @@ public enum BankTransactionStatus {
     /** Odbijeno: pogrešni podaci kartice, istekla kartica, nedovoljno sredstava... */
     DECLINED,
     /** Tehnička greška pri obradi. */
-    ERROR
+    ERROR,
+    /** Rezervacija je otpuštena: refundacija uspešnog plaćanja. */
+    REFUNDED
 }

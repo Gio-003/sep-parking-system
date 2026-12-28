@@ -2,9 +2,15 @@ package com.example.acquirer_bank.controller;
 
 import com.example.acquirer_bank.dto.CreatePaymentRequest;
 import com.example.acquirer_bank.dto.CreatePaymentResponse;
+import com.example.acquirer_bank.dto.RefundRequest;
+import com.example.acquirer_bank.dto.RefundResponse;
 import com.example.acquirer_bank.dto.TransactionStatusResponse;
+import com.example.acquirer_bank.exception.BankException;
 import com.example.acquirer_bank.model.PaymentMethod;
+import com.example.acquirer_bank.security.ClientCertificateFilter;
 import com.example.acquirer_bank.service.PaymentRequestService;
+import com.example.acquirer_bank.service.RefundService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -23,6 +29,7 @@ import java.time.Instant;
 public class PaymentRequestController {
 
     private final PaymentRequestService paymentRequestService;
+    private final RefundService refundService;
 
     /** Nova forma za plaćanje: 201 za novu, 200 za ponovljen isti zahtev. */
     @PostMapping("/payment-requests")
@@ -48,5 +55,17 @@ public class PaymentRequestController {
             @RequestParam String stan,
             @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) Instant pspTimestamp) {
         return paymentRequestService.getStatus(merchantId, stan, pspTimestamp);
+    }
+
+    /**
+     * Refundacija RESERVED transakcije. Samo card-plugin (CN); ponovljen zahtev vraća isti ishod.
+     */
+    @PostMapping("/refunds")
+    public RefundResponse refund(@Valid @RequestBody RefundRequest request, HttpServletRequest http) {
+        Object client = http.getAttribute(ClientCertificateFilter.CLIENT_ATTRIBUTE);
+        if (client != null && !"card-plugin".equals(client)) {
+            throw new BankException(HttpStatus.FORBIDDEN, "Klijentski sertifikat nije dozvoljen");
+        }
+        return refundService.refund(request);
     }
 }

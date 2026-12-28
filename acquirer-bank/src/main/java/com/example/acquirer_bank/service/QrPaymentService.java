@@ -127,6 +127,7 @@ public class QrPaymentService {
             case RESERVED -> PaymentStatus.RESERVED;
             case DECLINED -> PaymentStatus.DECLINED;
             case ERROR -> PaymentStatus.ERROR;
+            case REFUNDED -> PaymentStatus.REFUNDED;
         };
         log.info("Plaćanje QR kodom {}: {} ({} RSD)", paymentId, status, pr.getAmountRsd());
         String message = switch (status) {

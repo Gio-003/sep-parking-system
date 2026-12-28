@@ -49,4 +49,30 @@ public interface AccountRepository extends JpaRepository<Account, Long> {
                AND a.balance - a.reservedAmount >= :amount
             """)
     int tryReserve(@Param("accountId") Long accountId, @Param("amount") BigDecimal amount);
+
+    /**
+     * Otpušta rezervaciju jednim atomskim UPDATE-om. {@code reserved_amount} pada samo ako je
+     * na računu još uvek rezervisano bar toliko, pa ponovljena refundacija ne može da ode ispod nule.
+     *
+     * @return true ako je ovaj poziv smanjio rezervaciju
+     */
+    @Transactional
+    default boolean release(Long accountId, BigDecimal amount) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Iznos otpuštanja mora biti pozitivan");
+        }
+        return tryRelease(accountId, amount) == 1;
+    }
+
+    /** Ne zvati direktno; koristiti {@link #release(Long, BigDecimal)}. */
+    @Transactional
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("""
+            UPDATE Account a
+               SET a.reservedAmount = a.reservedAmount - :amount,
+                   a.version = a.version + 1
+             WHERE a.id = :accountId
+               AND a.reservedAmount >= :amount
+            """)
+    int tryRelease(@Param("accountId") Long accountId, @Param("amount") BigDecimal amount);
 }

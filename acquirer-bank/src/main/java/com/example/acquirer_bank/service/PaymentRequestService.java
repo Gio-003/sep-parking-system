@@ -201,6 +201,7 @@ public class PaymentRequestService {
                 case RESERVED -> PaymentStatus.RESERVED;
                 case DECLINED -> PaymentStatus.DECLINED;
                 case ERROR -> PaymentStatus.ERROR;
+                case REFUNDED -> PaymentStatus.REFUNDED;
             };
         }
         Instant now = clock.instant();
