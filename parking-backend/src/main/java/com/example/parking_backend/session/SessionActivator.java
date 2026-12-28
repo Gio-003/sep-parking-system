@@ -39,12 +39,14 @@ public class SessionActivator {
     private final ParkingSessionRepository sessions;
     private final SessionStatusHistoryRepository history;
     private final VehicleRepository vehicles;
+    private final ExpiryNoticeService notices;
 
     public SessionActivator(ParkingSessionRepository sessions, SessionStatusHistoryRepository history,
-                            VehicleRepository vehicles) {
+                            VehicleRepository vehicles, ExpiryNoticeService notices) {
         this.sessions = sessions;
         this.history = history;
         this.vehicles = vehicles;
+        this.notices = notices;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
@@ -83,6 +85,7 @@ public class SessionActivator {
                 .reason("Plaćanje potvrđeno (" + order.getMerchantOrderId() + ")")
                 .occurredAt(now)
                 .build());
+        notices.schedule(session, now);
         log.info("Sesija {} aktivirana: porudžbina {}, vozilo {}, zona {}, do {}", session.getId(),
                 order.getMerchantOrderId(), vehicle.getId(), order.getZone().getCode(), session.getEndAt());
         return new Activated(session);

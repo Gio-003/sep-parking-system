@@ -24,15 +24,17 @@ public class SessionExpiryService {
     private final ParkingSessionRepository sessions;
     private final SessionExtensionRepository extensions;
     private final SessionStatusHistoryRepository history;
+    private final ExpiryNoticeService notices;
     private final TransactionTemplate tx;
     private final Clock clock;
 
     public SessionExpiryService(ParkingSessionRepository sessions, SessionExtensionRepository extensions,
-                                SessionStatusHistoryRepository history, PlatformTransactionManager txManager,
-                                Clock clock) {
+                                SessionStatusHistoryRepository history, ExpiryNoticeService notices,
+                                PlatformTransactionManager txManager, Clock clock) {
         this.sessions = sessions;
         this.extensions = extensions;
         this.history = history;
+        this.notices = notices;
         this.tx = new TransactionTemplate(txManager);
         this.clock = clock;
     }
@@ -74,6 +76,7 @@ public class SessionExpiryService {
                     .reason("Isteklo vreme, produženje čeka plaćanje")
                     .occurredAt(now)
                     .build());
+            notices.cancelPending(id);
             log.info("Sesija {} je u GRACE: produženje čeka ishod", id);
             return true;
         }
@@ -89,6 +92,7 @@ public class SessionExpiryService {
                 .reason("Isteklo vreme parkiranja")
                 .occurredAt(now)
                 .build());
+        notices.cancelPending(id);
         log.info("Sesija {} je istekla", id);
         return true;
     }
@@ -109,6 +113,7 @@ public class SessionExpiryService {
                 .reason("Produženje nije uspelo ili je istekao rok")
                 .occurredAt(now)
                 .build());
+        notices.cancelPending(id);
         log.info("Sesija {} iz GRACE prelazi u EXPIRED", id);
         return true;
     }

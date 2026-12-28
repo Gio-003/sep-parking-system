@@ -37,6 +37,7 @@ public class ExtensionApplyService {
     private final ParkingZoneRepository zones;
     private final SessionStatusHistoryRepository history;
     private final OrderTransitions transitions;
+    private final ExpiryNoticeService notices;
     private final ExtensionProperties properties;
     private final Clock clock;
     private final EntityManager entityManager;
@@ -44,13 +45,15 @@ public class ExtensionApplyService {
     public ExtensionApplyService(SessionExtensionRepository extensions, ParkingSessionRepository sessions,
                                  ParkingOrderRepository orders, ParkingZoneRepository zones,
                                  SessionStatusHistoryRepository history, OrderTransitions transitions,
-                                 ExtensionProperties properties, Clock clock, EntityManager entityManager) {
+                                 ExpiryNoticeService notices, ExtensionProperties properties, Clock clock,
+                                 EntityManager entityManager) {
         this.extensions = extensions;
         this.sessions = sessions;
         this.orders = orders;
         this.zones = zones;
         this.history = history;
         this.transitions = transitions;
+        this.notices = notices;
         this.properties = properties;
         this.clock = clock;
         this.entityManager = entityManager;
@@ -108,6 +111,7 @@ public class ExtensionApplyService {
                 .reason("Produženje primenjeno (" + extension.getMerchantOrderId() + ")")
                 .occurredAt(now)
                 .build());
+        notices.reschedule(updated, now);
         order.setSession(updated);
         transitions.change(order, OrderStatus.PAID, source,
                 "Sesija " + updated.getId() + " produžena do " + updated.getEndAt(), now);
@@ -234,5 +238,6 @@ public class ExtensionApplyService {
                 .reason(reason)
                 .occurredAt(now)
                 .build());
+        notices.cancelPending(sessionId);
     }
 }

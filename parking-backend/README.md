@@ -97,6 +97,7 @@ Seed (`ZoneSeeder`, proverava ga `ZoneRulesValidator`):
 7. **Provera aktivne sesije** (`SessionService.checkPayment`, spec tačka 6b): parking pita PSP po `GLOBAL_TRANSACTION_ID`-u (`GET /api/v1/transactions?globalTransactionId=`). Odgovor je potvrda samo ako je `SUCCESS` sa istom transakcijom, porudžbinom, iznosom i valutom. Provera ništa ne menja.
 8. **Istek** (`SessionExpiryService`, na 30 s): `ACTIVE` sa prošlim `endAt` prelazi u `EXPIRED`. Ako produženje još čeka plaćanje, sesija ide u `GRACE`.
 9. **Kasna potvrda** (`parking.extensions.late-confirm-after`, podrazumevano `20m`): SUCCESS produženja posle isteka, a u ovom roku od pokretanja, i dalje se primenjuje od starog `endAt`. Posle roka PENDING se pita kod PSP-a i zatvara; kasni SUCCESS ide u refundaciju. Za demo: `parking.extensions.late-confirm-after=2m`.
+10. **Obaveštenje o isteku** (`session_expiry_notice`): aktivacija sesije zakazuje jedan `PENDING` red za taj `endAt`, sa `scheduledAt` = kraj minus `notifyBeforeMinutes` (podrazumevano 5). Produženje otkazuje stari `PENDING` i zakazuje red za novi kraj; `SENT` ostaje. `GRACE` i `EXPIRED` otkazuju `PENDING`. Jedinstvenost je `(session_id, end_at)`. Slanje mejla još nije u ovom koraku.
 
 Svaka promena statusa porudžbine upisuje `OrderEvent`, a svaka promena sesije `SessionStatusHistory` (ko, kada, iz kog u koji status i zašto). Pozadinski poslovi su za jednu instancu (KT1). Za više instanci (KO) treba ShedLock.
 
@@ -119,6 +120,7 @@ Pokriveno je ono što utiče na novac i sesiju; trivijalna validacija i Spring/J
 | `RefundApiTest` (WireMock PSP) | kasni SUCCESS do REFUNDED, webhook REFUNDED i ponavljanje, PSP dole pa gore, prva kupovina |
 | `OrderStatusSyncTest` | upit statusa posle 1 min, reconciler, napuštena porudžbina, granica od 24 h, REFUND_PENDING/REFUNDED |
 | `SessionApiTest` | preostalo vreme, istek i istorija, detalji sesije sa identifikatorima transakcije, provera uplate po `globalTransactionId` |
+| `ExpiryNoticeApiTest` | zakazivanje obaveštenja pri aktivaciji, pomeranje posle produženja, otkazivanje u GRACE/EXPIRED, jedinstvenost `(session, endAt)` |
 | `ConcurrentPaymentPostgresTest` (Testcontainers) | istovremeni dupli klik: jedna porudžbina; isti webhook istovremeno i istovremene uplate za isto vozilo: jedna sesija |
 
-Ukupno 69 testova (Testcontainers traže Docker).
+Testcontainers traže Docker i bez njega se preskaču.
