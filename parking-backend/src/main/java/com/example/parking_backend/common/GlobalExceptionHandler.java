@@ -30,6 +30,14 @@ public class GlobalExceptionHandler {
         this.clock = clock;
     }
 
+    @ExceptionHandler(ExtensionInProgressException.class)
+    public ResponseEntity<ApiError> extensionInProgress(ExtensionInProgressException e) {
+        HttpStatus status = e.getStatus();
+        return ResponseEntity.status(status)
+                .body(new ApiError(clock.instant(), status.value(), status.getReasonPhrase(), e.getMessage(),
+                        List.of(), e.getPaymentPageUrl()));
+    }
+
     @ExceptionHandler(ParkingException.class)
     public ResponseEntity<ApiError> parking(ParkingException e) {
         return build(e.getStatus(), e.getMessage(), List.of());

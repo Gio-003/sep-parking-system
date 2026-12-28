@@ -1,6 +1,7 @@
 package com.example.parking_backend.config;
 
 import com.example.parking_backend.order.OrderStatusSync;
+import com.example.parking_backend.session.ExtensionPendingTimeout;
 import com.example.parking_backend.session.SessionExpiryService;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -19,10 +20,13 @@ public class SchedulingConfig {
 
     private final SessionExpiryService expiry;
     private final OrderStatusSync statusSync;
+    private final ExtensionPendingTimeout extensionTimeout;
 
-    public SchedulingConfig(SessionExpiryService expiry, OrderStatusSync statusSync) {
+    public SchedulingConfig(SessionExpiryService expiry, OrderStatusSync statusSync,
+                            ExtensionPendingTimeout extensionTimeout) {
         this.expiry = expiry;
         this.statusSync = statusSync;
+        this.extensionTimeout = extensionTimeout;
     }
 
     @Scheduled(fixedDelayString = "${parking.sessions.expiry-job-interval-ms:30000}", initialDelay = 10_000)
@@ -40,6 +44,15 @@ public class SchedulingConfig {
             statusSync.reconcile();
         } catch (RuntimeException e) {
             log.error("Usklađivanje porudžbina sa PSP-om nije uspelo", e);
+        }
+    }
+
+    @Scheduled(fixedDelayString = "${parking.extensions.pending-check-interval-ms:30000}", initialDelay = 25_000)
+    public void closeStaleExtensions() {
+        try {
+            extensionTimeout.closeStale();
+        } catch (RuntimeException e) {
+            log.error("Zatvaranje isteklih produženja nije uspelo", e);
         }
     }
 }

@@ -5,6 +5,8 @@ import com.example.parking_backend.order.OrderStatus;
 import com.example.parking_backend.order.OrderTransitions;
 import com.example.parking_backend.order.ParkingOrder;
 import com.example.parking_backend.order.ParkingOrderRepository;
+import com.example.parking_backend.order.OrderType;
+import com.example.parking_backend.session.ExtensionApplyService;
 import com.example.parking_backend.session.SessionActivator;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -50,13 +52,15 @@ public class PaymentOutcomeService {
     private final ParkingOrderRepository orders;
     private final OrderTransitions transitions;
     private final SessionActivator activator;
+    private final ExtensionApplyService extensions;
     private final Clock clock;
 
     public PaymentOutcomeService(ParkingOrderRepository orders, OrderTransitions transitions,
-                                 SessionActivator activator, Clock clock) {
+                                 SessionActivator activator, ExtensionApplyService extensions, Clock clock) {
         this.orders = orders;
         this.transitions = transitions;
         this.activator = activator;
+        this.extensions = extensions;
         this.clock = clock;
     }
 
@@ -111,13 +115,21 @@ public class PaymentOutcomeService {
         } else {
             String reason = target == OrderStatus.EXPIRED ? "Rok za plaćanje je istekao"
                     : "ERROR".equals(outcome.status()) ? "Došlo je do greške pri plaćanju" : "Plaćanje je odbijeno";
-            order.setStatusReason(reason);
-            transitions.change(order, target, source, reason, now);
+            if (order.getType() == OrderType.EXTENSION) {
+                extensions.unpaid(order, target, reason, source, now);
+            } else {
+                order.setStatusReason(reason);
+                transitions.change(order, target, source, reason, now);
+            }
         }
         return Result.APPLIED;
     }
 
     private void paid(ParkingOrder order, EventSource source, Instant now) {
+        if (order.getType() == OrderType.EXTENSION) {
+            extensions.paid(order, source, now);
+            return;
+        }
         SessionActivator.Result result = activator.activate(order, now);
         if (result instanceof SessionActivator.Activated activated) {
             order.setSession(activated.session());
